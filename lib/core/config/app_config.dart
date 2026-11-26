@@ -20,6 +20,8 @@ const kFeatures = <Feature>[
   Feature('inventory', 'المخازن والموردون', 'المواد الخام، المشتريات، الصرف، أرصدة المخزن', Icons.inventory_2_rounded),
   Feature('fleet', 'المعدات والسائقون', 'الخلاطات والمضخات، المصروفات، حسابات السائقين', Icons.local_shipping_rounded),
   Feature('hr', 'شؤون العاملين', 'الحضور، الرواتب، السلف، الإجازات', Icons.badge_rounded),
+  Feature('qc', 'المعمل والخلطات', 'فحوصات المكعبات وتصميم الخلطات', Icons.science_rounded),
+  Feature('intelligence', 'التحليل واتخاذ القرار', 'تحليل التكلفة والربحية وخطة الإنتاج المثلى وسيناريوهات ماذا لو', Icons.insights_rounded),
 ];
 
 /// Module key (see StationRole.can) -> paid feature slug. null = included in every plan.
@@ -32,4 +34,11 @@ const kModuleFeature = <String, String?>{
   'warehouse': 'inventory',
   'equipment': 'fleet',
   'hr': 'hr',
+  'expenses': 'finance',
+  'cheques': 'finance',
+  'reports': 'finance',
+  'quotations': null,
+  'pumps': null,
+  'lab': 'qc',
+  'intelligence': 'intelligence',
 };

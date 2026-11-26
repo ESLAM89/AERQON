@@ -24,6 +24,15 @@ const _items = <_Item>[
   _Item('الرواتب', Icons.payments_rounded, '/payroll', 'hr'),
   _Item('السلف', Icons.request_page_rounded, '/advances', 'hr'),
   _Item('الإجازات', Icons.beach_access_rounded, '/leaves', 'hr'),
+  _Item('المصروفات', Icons.receipt_long_rounded, '/expenses', 'expenses'),
+  _Item('الشيكات', Icons.payments_outlined, '/cheques', 'cheques'),
+  _Item('عروض الأسعار', Icons.request_quote_rounded, '/quotations', 'quotations'),
+  _Item('حجوزات المضخات', Icons.water_rounded, '/pumps', 'pumps'),
+  _Item('فحوصات المكعبات', Icons.science_rounded, '/lab', 'lab'),
+  _Item('الخلطات', Icons.layers_rounded, '/mixes', 'lab'),
+  _Item('التقارير المالية', Icons.bar_chart_rounded, '/reports', 'reports'),
+  _Item('التحليل واتخاذ القرار', Icons.insights_rounded, '/intelligence', 'intelligence'),
+  _Item('التوصيات والاعتماد', Icons.lightbulb_rounded, '/recommendations', 'intelligence'),
   _Item('المستخدمون والصلاحيات', Icons.admin_panel_settings_rounded, '/users', 'users'),
 ];
 

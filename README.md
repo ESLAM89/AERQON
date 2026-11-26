@@ -43,8 +43,25 @@ that writes these fields.
 New users join with the station code; the manager approves and assigns jobs (Users screen).
 Enforcement is in `firestore.rules` (mirrors `StationRole.can`).
 
-## Status
-Built: auth, station join, roles, production (pours/tickets), customers, suppliers, treasury, warehouse,
-equipment, HR (attendance, payroll, advances, leaves), licensing, offline, backup.
-Not yet: Excel export, cube-test report, quotation forms with stamps, approvals, reports, AI/WhatsApp.
-Code was written without a Flutter SDK in the build environment: run `flutter analyze` first.
+## Modules (Firebase, offline-first)
+Production (pours / tickets), customers, suppliers, treasury, expenses, cheques (collect/return posts to treasury),
+quotations, pump bookings, warehouse, equipment/fuel/maintenance, HR (attendance, payroll, advances, leaves),
+lab (cube tests) and mix designs, monthly financial report, users & roles, subscription, backup.
+
+## Mixora Intelligence (التحليل واتخاذ القرار)
+`lib/features/intelligence/domain/` is pure Dart (no Flutter) and has its own tests: `dart test_dart/run_tests.dart`.
+It uses only the station's own records and lists what is missing instead of guessing:
+* material cost per m3 from weighted purchase prices x mix design quantities
+* contribution per customer (revenue - material cost only; never labelled net profit)
+* reorder point / EOQ (lead time, order cost, holding cost are typed by the user and labelled as assumptions)
+* production plan: linear programming (simplex) over stock and open-pour demand, with status optimal / unbounded / invalid
+* what-if scenarios and price sensitivity (nothing is written to the database)
+* recommendations with approval workflow (pending, approved, rejected, executed) - owner only, never auto-executed
+
+## Not done yet (honest list)
+Integer programming, transportation/assignment models, goal programming and EOQ safety stock from history are not implemented
+(the pure-Dart layer has the LP, EOQ, reorder point and safety stock only). No credit notes, purchase returns, stock adjustments,
+treasury transfers between several treasuries, PDF/Excel export, quotation stamps, branches, server-side optimisation, Arabic/English switch, dark mode.
+The REST/Dio design in the supplied master prompt (Best Choice ERP, 62 endpoints) was NOT used: this app stays on Firebase by decision.
+Flutter code was written without a Flutter SDK: the Dart files parse (checked with the Dart formatter) and the pure-Dart tests pass,
+but `flutter analyze` and the widget code have not been run - do that first.

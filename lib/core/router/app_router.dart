@@ -16,6 +16,9 @@ import '../../features/finance/finance_pages.dart';
 import '../../features/hr/hr_pages.dart';
 import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
+import '../../features/intelligence/presentation/intelligence_page.dart';
+import '../../features/modules/module_pages.dart';
+import '../../features/reports/finance_report_page.dart';
 import '../../features/license/subscription_page.dart';
 import '../config/app_config.dart';
 import '../license/license.dart';
@@ -46,6 +49,15 @@ const _moduleOf = {
   'advances': 'hr',
   'leaves': 'hr',
   'users': 'users',
+  'expenses': 'expenses',
+  'cheques': 'cheques',
+  'quotations': 'quotations',
+  'lab': 'lab',
+  'mixes': 'lab',
+  'pumps': 'pumps',
+  'reports': 'reports',
+  'intelligence': 'intelligence',
+  'recommendations': 'intelligence',
 };
 
 /// Keeps the branded splash on screen for a minimum time.
@@ -127,6 +139,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/advances', () => const AdvancesPage()),
       r('/leaves', () => const LeavesPage()),
       r('/users', () => const UsersPage()),
+      r('/expenses', () => const ExpensesPage()),
+      r('/cheques', () => const ChequesPage()),
+      r('/quotations', () => const QuotationsPage()),
+      r('/lab', () => const LabPage()),
+      r('/mixes', () => const MixesPage()),
+      r('/pumps', () => const PumpsPage()),
+      r('/reports', () => const FinanceReportPage()),
+      r('/intelligence', () => const IntelligencePage()),
+      r('/recommendations', () => const RecommendationsPage()),
     ],
   );
 });

@@ -184,3 +184,171 @@ final leaveDef = EntityDef(
   subtitleOf: (d) => '${dateStr(d['from'])} إلى ${dateStr(d['to'])}',
   trailingOf: (d) => leaveStatusAr[_s(d, 'status')] ?? '',
 );
+
+// ---------------------------------------------------------------- Expenses / cheques / quotations
+
+final expenseDef = EntityDef(
+  collection: 'expenses',
+  icon: Icons.receipt_long_rounded,
+  title: 'المصروفات',
+  singular: 'مصروف',
+  fields: const [
+    FieldDef('category', 'البند', FT.choice, options: [
+      ('إيجار', 'إيجار'),
+      ('كهرباء ومياه', 'كهرباء ومياه'),
+      ('اتصالات', 'اتصالات'),
+      ('نقل وانتقالات', 'نقل وانتقالات'),
+      ('ضيافة', 'ضيافة'),
+      ('أدوات ومستلزمات', 'أدوات ومستلزمات'),
+      ('أخرى', 'أخرى'),
+    ]),
+    FieldDef('description', 'البيان', FT.text, required: false),
+    FieldDef('amount', 'المبلغ', FT.number),
+    FieldDef('date', 'التاريخ', FT.date),
+  ],
+  hook: const TreasuryHook('مصروف', personKey: 'category'),
+  titleOf: (d) => _s(d, 'category'),
+  subtitleOf: (d) => _join([_s(d, 'description'), dateStr(d['date'])]),
+  trailingOf: (d) => '${money(numOf(d['amount']))} ج.م',
+);
+
+const chequeStatusAr = {'pending': 'معلّق', 'collected': 'تم التحصيل / الصرف', 'returned': 'مرتجع'};
+
+final chequeDef = EntityDef(
+  collection: 'cheques',
+  icon: Icons.payments_outlined,
+  title: 'الشيكات',
+  singular: 'شيك',
+  fields: const [
+    FieldDef('kind', 'النوع', FT.choice, options: [('in', 'شيك وارد (من عميل)'), ('out', 'شيك صادر (لمورد)')]),
+    FieldDef('number', 'رقم الشيك', FT.text),
+    FieldDef('bank', 'البنك', FT.text, required: false),
+    FieldDef('party', 'اسم الطرف الآخر', FT.text),
+    FieldDef('amount', 'المبلغ', FT.number),
+    FieldDef('dueDate', 'تاريخ الاستحقاق', FT.date),
+  ],
+  defaults: {'status': 'pending'},
+  titleOf: (d) => '${_s(d, 'kind') == 'in' ? 'وارد' : 'صادر'} ${_s(d, 'number')} - ${_s(d, 'party')}',
+  subtitleOf: (d) => _join([_s(d, 'bank'), 'استحقاق ${dateStr(d['dueDate'])}', chequeStatusAr[_s(d, 'status')] ?? '']),
+  trailingOf: (d) => '${money(numOf(d['amount']))} ج.م',
+);
+
+const quoteStatusAr = {'draft': 'مسودة', 'sent': 'مرسل', 'accepted': 'مقبول', 'rejected': 'مرفوض'};
+
+final quotationDef = EntityDef(
+  collection: 'quotations',
+  icon: Icons.request_quote_rounded,
+  title: 'عروض الأسعار',
+  singular: 'عرض سعر',
+  fields: const [
+    FieldDef('customerName', 'اسم العميل', FT.text),
+    FieldDef('project', 'المشروع / الموقع', FT.text, required: false),
+    FieldDef('strength', 'الجهد (كجم/سم²)', FT.number),
+    FieldDef('qty', 'الكمية (م³)', FT.number),
+    FieldDef('unitPrice', 'سعر المتر (ج.م)', FT.number),
+    FieldDef('validUntil', 'ساري حتى', FT.date),
+  ],
+  defaults: {'status': 'draft'},
+  titleOf: (d) => _s(d, 'customerName'),
+  subtitleOf: (d) => _join([_s(d, 'project'), '${money(numOf(d['qty']))} م³ × ${money(numOf(d['unitPrice']))}', quoteStatusAr[_s(d, 'status')] ?? '']),
+  trailingOf: (d) => '${money(numOf(d['qty']) * numOf(d['unitPrice']))} ج.م',
+);
+
+// ---------------------------------------------------------------- Laboratory
+
+final concreteTestDef = EntityDef(
+  collection: 'concreteTests',
+  icon: Icons.science_rounded,
+  title: 'فحوصات المكعبات',
+  singular: 'فحص',
+  fields: const [
+    FieldDef('sampleCode', 'كود العينة / رقم البون', FT.text),
+    FieldDef('customerName', 'العميل', FT.text, required: false),
+    FieldDef('designStrength', 'الجهد التصميمي (كجم/سم²)', FT.number),
+    FieldDef('ageDays', 'عمر الفحص', FT.choice, options: [('3', '3 أيام'), ('7', '7 أيام'), ('28', '28 يوم')]),
+    FieldDef('result', 'نتيجة الكسر (كجم/سم²)', FT.number),
+    FieldDef('testDate', 'تاريخ الفحص', FT.date),
+    FieldDef('notes', 'ملاحظات', FT.text, required: false),
+  ],
+  titleOf: (d) => 'عينة ${_s(d, 'sampleCode')}',
+  subtitleOf: (d) => _join([_s(d, 'customerName'), '${_s(d, 'ageDays')} يوم', dateStr(d['testDate'])]),
+  trailingOf: (d) {
+    final design = numOf(d['designStrength']), res = numOf(d['result']);
+    if (design <= 0) return null;
+    // Only the 28-day result is judged against the design strength; earlier ages show the ratio only.
+    if (_s(d, 'ageDays') == '28') return res >= design ? 'ناجحة ${money(res)}' : 'راسبة ${money(res)}';
+    return '${(res / design * 100).toStringAsFixed(0)}% من التصميم';
+  },
+);
+
+final mixDesignDef = EntityDef(
+  collection: 'mixDesigns',
+  icon: Icons.layers_rounded,
+  title: 'الخلطات',
+  singular: 'خلطة',
+  fields: const [
+    FieldDef('name', 'اسم الخلطة', FT.text),
+    FieldDef('strength', 'الجهد (كجم/سم²)', FT.number),
+    FieldDef('m1', 'المكوّن 1 (الأسمنت)', FT.ref, ref: 'materials'),
+    FieldDef('q1', 'كمية المكوّن 1 للمتر المكعب', FT.number),
+    FieldDef('m2', 'المكوّن 2', FT.ref, ref: 'materials', required: false),
+    FieldDef('q2', 'كمية المكوّن 2 للمتر المكعب', FT.number, required: false),
+    FieldDef('m3', 'المكوّن 3', FT.ref, ref: 'materials', required: false),
+    FieldDef('q3', 'كمية المكوّن 3 للمتر المكعب', FT.number, required: false),
+    FieldDef('m4', 'المكوّن 4', FT.ref, ref: 'materials', required: false),
+    FieldDef('q4', 'كمية المكوّن 4 للمتر المكعب', FT.number, required: false),
+  ],
+  titleOf: (d) => _s(d, 'name'),
+  subtitleOf: (d) => _join([
+        '${money(numOf(d['strength']))} كجم/سم²',
+        for (final i in [1, 2, 3, 4])
+          if (_s(d, 'm${i}Name').isNotEmpty) '${_s(d, 'm${i}Name')} ${money(numOf(d['q$i']))}',
+      ]),
+);
+
+// ---------------------------------------------------------------- Pump bookings / recommendations
+
+const pumpStatusAr = {'scheduled': 'محجوزة', 'done': 'تمت', 'cancelled': 'ملغاة'};
+
+final pumpBookingDef = EntityDef(
+  collection: 'pumpBookings',
+  icon: Icons.water_rounded,
+  title: 'حجوزات المضخات',
+  singular: 'حجز',
+  fields: const [
+    FieldDef('customer', 'العميل', FT.ref, ref: 'customers'),
+    FieldDef('site', 'الموقع', FT.text),
+    FieldDef('date', 'تاريخ الصب', FT.date),
+    FieldDef('time', 'الوقت (مثال 07:30)', FT.text, required: false),
+    FieldDef('qty', 'الكمية المتوقعة (م³)', FT.number),
+    FieldDef('pump', 'المضخة', FT.ref, ref: 'equipment', required: false),
+  ],
+  defaults: {'status': 'scheduled'},
+  titleOf: (d) => _s(d, 'customerName'),
+  subtitleOf: (d) => _join([_s(d, 'site'), dateStr(d['date']), _s(d, 'time'), _s(d, 'pumpName')]),
+  trailingOf: (d) => pumpStatusAr[_s(d, 'status')] ?? '',
+);
+
+const recStatusAr = {
+  'pending': 'بانتظار الاعتماد',
+  'approved': 'معتمدة',
+  'rejected': 'مرفوضة',
+  'executed': 'تم التنفيذ',
+  'expired': 'منتهية',
+};
+
+final recommendationDef = EntityDef(
+  collection: 'recommendations',
+  icon: Icons.lightbulb_rounded,
+  title: 'التوصيات',
+  singular: 'توصية',
+  fields: const [
+    FieldDef('title', 'العنوان', FT.text),
+    FieldDef('description', 'التفاصيل والافتراضات', FT.multiline),
+    FieldDef('impact', 'الأثر المتوقع', FT.text, required: false),
+  ],
+  defaults: {'status': 'pending', 'source': 'manual'},
+  titleOf: (d) => _s(d, 'title'),
+  subtitleOf: (d) => _join([_s(d, 'description'), dateStr(d['createdAt'])]),
+  trailingOf: (d) => recStatusAr[_s(d, 'status')] ?? '',
+);

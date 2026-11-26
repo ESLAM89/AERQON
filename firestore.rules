@@ -45,7 +45,15 @@ service cloud.firestore {
     // Collections grouped by who may use them AND which paid feature they belong to.
     // Keep in sync with StationRole.can() and kModuleFeature in the app.
     function canRead(t, c) {
-      return (c in ['customerPayments', 'treasury', 'meta', 'adjustments'] && fin(t) && feat(t, 'finance'))
+      return (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques'] && fin(t) && feat(t, 'finance'))
+        || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
+        || (c == 'pumpBookings' && prodRead(t))
+        || (c in ['concreteTests', 'mixDesigns'] && feat(t, 'qc')
+            && roleIn(t, ['manager', 'generalManager', 'lab', 'qualityManager', 'accountant', 'reports']))
+        || (c == 'recommendations' && feat(t, 'intelligence') && roleIn(t, ['manager', 'generalManager', 'accountant', 'reports']))
+        // read-only analytics: the reports job may read the data the analysis needs
+        || (c in ['customerPayments', 'expenses', 'fuel', 'maintenance', 'purchases', 'materials', 'materialIssues', 'customers']
+            && feat(t, 'intelligence') && roleIn(t, ['reports']))
         || (c in ['employees', 'attendance', 'leaves', 'advances', 'salaryPayments'] && fin(t) && feat(t, 'hr'))
         || (c == 'customers' && fin(t))
         || (c in ['suppliers', 'supplierPayments'] && feat(t, 'finance')
@@ -57,7 +65,12 @@ service cloud.firestore {
     }
     function canWrite(t, c) {
       return licensed(t) && (
-           (c in ['customerPayments', 'treasury', 'meta', 'adjustments'] && fin(t) && feat(t, 'finance'))
+           (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques'] && fin(t) && feat(t, 'finance'))
+        || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
+        || (c == 'pumpBookings' && prodWrite(t))
+        || (c in ['concreteTests', 'mixDesigns'] && feat(t, 'qc')
+            && roleIn(t, ['manager', 'generalManager', 'lab', 'qualityManager']))
+        || (c == 'recommendations' && feat(t, 'intelligence') && roleIn(t, ['manager', 'generalManager']))
         || (c in ['employees', 'attendance', 'leaves', 'advances', 'salaryPayments'] && fin(t) && feat(t, 'hr'))
         || (c == 'customers' && fin(t))
         || (c in ['suppliers', 'supplierPayments'] && fin(t) && (feat(t, 'finance') || feat(t, 'inventory')))
@@ -98,7 +111,7 @@ service cloud.firestore {
         && request.resource.data.status == 'active'
         && request.resource.data.trialDays <= 7
         && request.resource.data.limits.maxTickets <= 50
-        && request.resource.data.features.hasOnly(['finance', 'inventory', 'fleet', 'hr'])
+        && request.resource.data.features.hasOnly(['finance', 'inventory', 'fleet', 'hr', 'qc', 'intelligence'])
         && request.resource.data.createdAt == request.time
         && !exists(/databases/$(db)/documents/trials/$(request.auth.uid))
         && getAfter(/databases/$(db)/documents/trials/$(request.auth.uid)).data.stationId == t;

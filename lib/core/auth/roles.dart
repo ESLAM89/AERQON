@@ -38,4 +38,11 @@ const _access = <String, Set<StationRole>>{
   'equipment': {StationRole.operations, StationRole.fleet, StationRole.accountant},
   'hr': {StationRole.accountant},
   'users': {},
+  'expenses': {StationRole.accountant},
+  'cheques': {StationRole.accountant},
+  'quotations': {StationRole.accountant, StationRole.execution},
+  'lab': {StationRole.lab, StationRole.qualityManager},
+  'pumps': {StationRole.execution, StationRole.operations, StationRole.fleet},
+  'reports': {StationRole.accountant, StationRole.reports},
+  'intelligence': {StationRole.accountant, StationRole.reports},
 };
