@@ -1,0 +1,52 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../data/auth_repository.dart';
+import '../domain/membership.dart';
+
+class StationPickerPage extends ConsumerWidget {
+  const StationPickerPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final memberships = ref.watch(membershipsProvider).valueOrNull ?? const <Membership>[];
+
+    // Single station: enter directly.
+    if (memberships.length == 1 && memberships.first.canEnter) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        ref.read(selectedTenantProvider.notifier).state = memberships.first;
+      });
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('اختيار المحطة'),
+        actions: [
+          IconButton(
+            tooltip: 'تسجيل الخروج',
+            icon: const Icon(Icons.logout),
+            onPressed: () => ref.read(authRepositoryProvider).signOut(),
+          ),
+        ],
+      ),
+      body: ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: memberships.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (_, i) {
+          final m = memberships[i];
+          return Card(
+            child: ListTile(
+              leading: const Icon(Icons.factory_outlined),
+              title: Text(m.stationName),
+              subtitle: Text(m.canEnter ? m.role.labelAr : 'الاشتراك غير فعّال - تواصل مع الإدارة'),
+              trailing: const Icon(Icons.chevron_left),
+              enabled: m.canEnter,
+              onTap: () => ref.read(selectedTenantProvider.notifier).state = m,
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

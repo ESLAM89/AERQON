@@ -1,0 +1,262 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/data/defs.dart';
+import '../../core/data/entity_page.dart';
+import '../../core/data/entity_repo.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/util/fmt.dart';
+import '../../core/widgets/app_widgets.dart';
+
+class EmployeesPage extends StatelessWidget {
+  const EmployeesPage({super.key});
+  @override
+  Widget build(BuildContext context) => EntityPage(
+        employeeDef,
+        extra: POutlinedButton(
+            onPressed: () => showSheet(context, EntityForm(adjustmentDef)), child: const Text('+ مكافأة / جزاء')),
+      );
+}
+
+class AdvancesPage extends StatelessWidget {
+  const AdvancesPage({super.key});
+  @override
+  Widget build(BuildContext context) => EntityPage(advanceDef);
+}
+
+class LeavesPage extends ConsumerWidget {
+  const LeavesPage({super.key});
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => EntityPage(leaveDef, onTap: (d) async {
+        final r = await showDialog<String>(
+          context: context,
+          builder: (_) => AlertDialog(
+            title: Text('إجازة ${d.s('employeeName')}'),
+            content: Text('الحالة الحالية: ${leaveStatusAr[d.s('status')] ?? ''}'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, 'rejected'), child: const Text('رفض')),
+              PFilledButton(
+                  style: FilledButton.styleFrom(minimumSize: const Size(100, 44)),
+                  onPressed: () => Navigator.pop(context, 'approved'),
+                  child: const Text('موافقة')),
+            ],
+          ),
+        );
+        if (r != null) await ref.read(entityRepoProvider).update('leaves', d.id, {'status': r});
+      });
+}
+
+// ---------------- Attendance ----------------
+class AttendancePage extends ConsumerStatefulWidget {
+  const AttendancePage({super.key});
+  @override
+  ConsumerState<AttendancePage> createState() => _AttendancePageState();
+}
+
+class _AttendancePageState extends ConsumerState<AttendancePage> {
+  DateTime _day = DateTime.now();
+
+  Future<void> _overtime(Doc e, String key) async {
+    final c = TextEditingController();
+    final v = await showDialog<double>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text('ساعات إضافي - ${e.s('name')}'),
+        content: TextField(controller: c, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(hintText: 'عدد الساعات')),
+        actions: [
+          PFilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size(100, 44)),
+              onPressed: () => Navigator.pop(context, parseNum(c.text)),
+              child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (v != null) await ref.read(entityRepoProvider).setAttendance(e, key, {'overtimeHours': v});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final key = dayKey(_day);
+    final emps = (ref.watch(docsProvider('employees')).valueOrNull ?? const <Doc>[]).where((e) => e.data['active'] != false).toList();
+    final att = {for (final a in ref.watch(docsWhereProvider(('attendance', 'date', key))).valueOrNull ?? const <Doc>[]) a.s('employeeId'): a};
+    final repo = ref.read(entityRepoProvider);
+    const names = {'present': 'حاضر', 'absent': 'غائب', 'leave': 'إجازة'};
+    return NavyScaffold(
+      title: 'الحضور والانصراف',
+      scroll: false,
+      child: Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton(onPressed: () => setState(() => _day = _day.subtract(const Duration(days: 1))), icon: const Icon(Icons.chevron_right)),
+          TextButton(
+            onPressed: () async {
+              final p = await showDatePicker(context: context, initialDate: _day, firstDate: DateTime(2020), lastDate: DateTime(2100));
+              if (p != null) setState(() => _day = p);
+            },
+            child: Text(dateStr(_day), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+          IconButton(onPressed: () => setState(() => _day = _day.add(const Duration(days: 1))), icon: const Icon(Icons.chevron_left)),
+        ]),
+        Expanded(
+          child: emps.isEmpty
+              ? const EmptyState(icon: Icons.badge_outlined, text: 'أضف العاملين أولاً من صفحة العاملون')
+              : ListView.builder(
+                  itemCount: emps.length,
+                  itemBuilder: (_, i) {
+                    final e = emps[i];
+                    final a = att[e.id];
+                    final st = a?.s('status') ?? '';
+                    return Appear(
+                      index: i,
+                      child: Panel(
+                        accent: st == 'present' ? AppColors.success : (st == 'absent' ? AppColors.danger : (st == 'leave' ? AppColors.warning : Colors.black26)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Expanded(child: Text(e.s('name'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+                            Text(names[st] ?? 'لم يُسجّل', style: const TextStyle(fontWeight: FontWeight.w700)),
+                          ]),
+                          if (a != null)
+                            Text('حضور ${timeStr(a.data['checkIn'])}  -  انصراف ${timeStr(a.data['checkOut'])}  -  إضافي ${money(a.n('overtimeHours'))} س',
+                                style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                          const SizedBox(height: 8),
+                          Wrap(spacing: 8, runSpacing: 4, children: [
+                            ActionChip(label: const Text('حضور الآن'), onPressed: () => repo.setAttendance(e, key, {'status': 'present', 'checkIn': Timestamp.now()})),
+                            ActionChip(label: const Text('انصراف الآن'), onPressed: () => repo.setAttendance(e, key, {'checkOut': Timestamp.now()})),
+                            ActionChip(label: const Text('غائب'), onPressed: () => repo.setAttendance(e, key, {'status': 'absent'})),
+                            ActionChip(label: const Text('إجازة'), onPressed: () => repo.setAttendance(e, key, {'status': 'leave'})),
+                            ActionChip(label: const Text('إضافي'), onPressed: () => _overtime(e, key)),
+                          ]),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ]),
+    );
+  }
+}
+
+// ---------------- Payroll ----------------
+int _overlapDays(DateTime a, DateTime b, DateTime m) {
+  final start = DateTime(m.year, m.month);
+  final end = DateTime(m.year, m.month + 1).subtract(const Duration(days: 1));
+  final s = DateTime(a.year, a.month, a.day).isAfter(start) ? DateTime(a.year, a.month, a.day) : start;
+  final e = DateTime(b.year, b.month, b.day).isBefore(end) ? DateTime(b.year, b.month, b.day) : end;
+  return e.isBefore(s) ? 0 : e.difference(s).inDays + 1;
+}
+
+class PayrollPage extends ConsumerStatefulWidget {
+  const PayrollPage({super.key});
+  @override
+  ConsumerState<PayrollPage> createState() => _PayrollPageState();
+}
+
+class _PayrollPageState extends ConsumerState<PayrollPage> {
+  DateTime _m = DateTime(DateTime.now().year, DateTime.now().month);
+
+  @override
+  Widget build(BuildContext context) {
+    final mk = monthKey(_m);
+    final emps = (ref.watch(docsProvider('employees')).valueOrNull ?? const <Doc>[]).where((e) => e.data['active'] != false).toList();
+    final att = ref.watch(docsWhereProvider(('attendance', 'month', mk))).valueOrNull ?? const <Doc>[];
+    final advs = (ref.watch(docsProvider('advances')).valueOrNull ?? const <Doc>[]).where((a) => sameMonth(a.d('date'), _m)).toList();
+    final adjs = (ref.watch(docsProvider('adjustments')).valueOrNull ?? const <Doc>[]).where((a) => sameMonth(a.d('date'), _m)).toList();
+    final leaves = (ref.watch(docsProvider('leaves')).valueOrNull ?? const <Doc>[]).where((l) => l.s('status') == 'approved' && l.s('type') == 'unpaid').toList();
+    final paid = {for (final p in ref.watch(docsWhereProvider(('salaryPayments', 'month', mk))).valueOrNull ?? const <Doc>[]) p.s('employeeId'): p};
+
+    Map<String, dynamic> slip(Doc e) {
+      final base = e.n('baseSalary');
+      final mine = att.where((a) => a.s('employeeId') == e.id);
+      var absent = mine.where((a) => a.s('status') == 'absent').length;
+      for (final l in leaves.where((l) => l.s('employeeId') == e.id)) {
+        final f = l.d('from'), t = l.d('to');
+        if (f != null && t != null) absent += _overlapDays(f, t, _m);
+      }
+      final otHours = mine.fold<double>(0, (a, x) => a + x.n('overtimeHours'));
+      final otPay = otHours * e.n('overtimeRate');
+      final bonus = adjs.where((a) => a.s('employeeId') == e.id && a.s('kind') == 'bonus').fold<double>(0, (a, x) => a + x.n('amount'));
+      final pen = adjs.where((a) => a.s('employeeId') == e.id && a.s('kind') == 'penalty').fold<double>(0, (a, x) => a + x.n('amount'));
+      final adv = advs.where((a) => a.s('employeeId') == e.id).fold<double>(0, (a, x) => a + x.n('amount'));
+      final absDed = base / 30 * absent;
+      return {
+        'base': base, 'absentDays': absent, 'absenceDeduction': absDed, 'overtimeHours': otHours, 'overtimePay': otPay,
+        'bonuses': bonus, 'penalties': pen, 'advances': adv, 'net': base - absDed + otPay + bonus - pen - adv,
+      };
+    }
+
+    final slips = {for (final e in emps) e.id: slip(e)};
+    final totalNet = slips.values.fold<double>(0, (a, s) => a + (s['net'] as double));
+    return NavyScaffold(
+      title: 'الرواتب',
+      scroll: false,
+      child: Column(children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton(onPressed: () => setState(() => _m = DateTime(_m.year, _m.month - 1)), icon: const Icon(Icons.chevron_right)),
+          Text(mk, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          IconButton(onPressed: () => setState(() => _m = DateTime(_m.year, _m.month + 1)), icon: const Icon(Icons.chevron_left)),
+        ]),
+        Panel(child: Row(children: [
+          const Expanded(child: Text('إجمالي صافي الرواتب', style: TextStyle(fontWeight: FontWeight.w700))),
+          Text('${money(totalNet)} ج.م', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
+        ])),
+        Expanded(
+          child: emps.isEmpty
+              ? const EmptyState(icon: Icons.payments_outlined, text: 'أضف العاملين أولاً')
+              : ListView.builder(
+                  itemCount: emps.length,
+                  itemBuilder: (_, i) {
+                    final e = emps[i];
+                    final s = slips[e.id]!;
+                    final done = paid[e.id];
+                    final net = s['net'] as double;
+                    return Panel(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: ExpansionTile(
+                        shape: const Border(),
+                        collapsedShape: const Border(),
+                        title: Text(e.s('name'), style: const TextStyle(fontWeight: FontWeight.w800)),
+                        subtitle: Text(done != null ? 'تم الصرف' : 'لم يُصرف', style: TextStyle(color: done != null ? AppColors.success : AppColors.warning, fontWeight: FontWeight.w700)),
+                        trailing: Text('${money(done?.n('net') ?? net)} ج.م', style: const TextStyle(fontWeight: FontWeight.w800)),
+                        childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        children: [
+                          _row('الراتب الأساسي', money(s['base'] as double)),
+                          _row('أيام الغياب (${s['absentDays']})', '- ${money(s['absenceDeduction'] as double)}'),
+                          _row('إضافي (${money(s['overtimeHours'] as double)} ساعة)', '+ ${money(s['overtimePay'] as double)}'),
+                          _row('مكافآت', '+ ${money(s['bonuses'] as double)}'),
+                          _row('جزاءات', '- ${money(s['penalties'] as double)}'),
+                          _row('سلف الشهر', '- ${money(s['advances'] as double)}'),
+                          const Divider(),
+                          _row('الصافي', money(net), bold: true),
+                          const SizedBox(height: 8),
+                          if (done == null)
+                            PFilledButton(
+                              onPressed: net <= 0
+                                  ? null
+                                  : () async {
+                                      try {
+                                        await ref.read(entityRepoProvider).paySalary(e, mk, s);
+                                      } catch (err) {
+                                        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$err')));
+                                      }
+                                    },
+                              child: const Text('صرف الراتب من الخزينة'),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _row(String k, String v, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(children: [
+          Expanded(child: Text(k)),
+          Text(v, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600)),
+        ]),
+      );
+}

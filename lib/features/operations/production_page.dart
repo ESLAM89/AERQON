@@ -1,0 +1,310 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/data/entity_repo.dart';
+import '../../core/license/license.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/util/fmt.dart';
+import '../../core/widgets/app_widgets.dart';
+import '../auth/data/auth_repository.dart';
+import 'operations_repository.dart';
+
+class ProductionPage extends ConsumerStatefulWidget {
+  const ProductionPage({super.key});
+  @override
+  ConsumerState<ProductionPage> createState() => _ProductionPageState();
+}
+
+class _ProductionPageState extends ConsumerState<ProductionPage> with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 2, vsync: this)..addListener(() => setState(() {}));
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canWrite = ref.watch(activeRoleProvider)?.canWriteProduction ?? false;
+    return Scaffold(
+      backgroundColor: AppColors.navy,
+      appBar: AppBar(
+        title: const Text('التنفيذ'),
+        actions: Navigator.of(context).canPop() ? [IconButton(icon: const Icon(Icons.chevron_left, size: 30), onPressed: () => context.pop())] : null,
+        bottom: TabBar(
+          controller: _tabs,
+          indicatorColor: AppColors.gold,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white60,
+          tabs: const [Tab(text: 'الصبات'), Tab(text: 'البونات')],
+        ),
+      ),
+      bottomNavigationBar: const AppBottomNav(current: 2),
+      body: Container(
+        decoration: const BoxDecoration(color: AppColors.lightGray, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        child: Column(children: [
+          Expanded(child: TabBarView(controller: _tabs, children: [_PoursTab(canWrite), _TicketsTab(canWrite)])),
+          if (canWrite)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: PFilledButton(
+                  onPressed: () {
+                    if (_tabs.index == 1 &&
+                        ref.read(licenseProvider).capReached(ref.read(ticketsProvider).valueOrNull?.length ?? 0)) {
+                      showDialog<void>(
+                        context: context,
+                        builder: (_) => AlertDialog(
+                          title: const Text('وصلت لحد النسخة التجريبية'),
+                          content: const Text('تم استخدام كل البونات المسموحة. فعّل الاشتراك لمتابعة العمل - بياناتك محفوظة.'),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(context), child: const Text('لاحقاً')),
+                            PFilledButton(
+                              onPressed: () {
+                                Navigator.pop(context);
+                                context.push('/subscription');
+                              },
+                              child: const Text('تفعيل الاشتراك'),
+                            ),
+                          ],
+                        ),
+                      );
+                      return;
+                    }
+                    showSheet(context, _tabs.index == 0 ? const _PourForm() : const _TicketForm());
+                  },
+                  child: Text(_tabs.index == 0 ? '+ صبة جديدة' : '+ بون جديد'),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _PoursTab extends ConsumerWidget {
+  const _PoursTab(this.canWrite);
+  final bool canWrite;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => ref.watch(poursProvider).when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('$e', textDirection: TextDirection.ltr)),
+        data: (list) => list.isEmpty
+            ? const EmptyState(icon: Icons.construction_outlined, text: 'لا توجد صبات بعد')
+            : ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: list.length,
+                itemBuilder: (_, i) {
+                  final p = list[i];
+                  return Appear(
+                    index: i,
+                    child: Panel(
+                      accent: p.status == PourStatus.finished ? AppColors.success : (p.status == PourStatus.running ? AppColors.blue : AppColors.warning),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Expanded(child: Text(p.customerName, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                          Pill(p.status.labelAr, p.status == PourStatus.finished ? AppColors.success : (p.status == PourStatus.running ? AppColors.blue : AppColors.warning)),
+                          if (canWrite)
+                            PopupMenuButton<PourStatus>(
+                              onSelected: (s) => ref.read(operationsRepoProvider).setPourStatus(p.id, s),
+                              itemBuilder: (_) => [for (final s in PourStatus.values) PopupMenuItem(value: s, child: Text(s.labelAr))],
+                            ),
+                        ]),
+                        Text('الموقع: ${p.site}'),
+                        Text('${p.strength.toStringAsFixed(0)} كجم/سم² - أسمنت ${p.cementContent.toStringAsFixed(0)} - ${methodAr(p.method)} - ${p.materialType}'),
+                        const SizedBox(height: 8),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: LinearProgressIndicator(
+                            minHeight: 8,
+                            value: p.requiredQty == 0 ? 0 : (p.deliveredQty / p.requiredQty).clamp(0, 1).toDouble(),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text('المسلّم ${money(p.deliveredQty)} من ${money(p.requiredQty)} م³'),
+                      ]),
+                    ),
+                  );
+                },
+              ),
+      );
+}
+
+class _TicketsTab extends ConsumerWidget {
+  const _TicketsTab(this.canWrite);
+  final bool canWrite;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final fmt = DateFormat('yyyy/MM/dd  HH:mm', 'en');
+    return ref.watch(ticketsProvider).when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(child: Text('$e', textDirection: TextDirection.ltr)),
+          data: (list) => list.isEmpty
+              ? const EmptyState(icon: Icons.receipt_long_outlined, text: 'لا توجد بونات بعد')
+              : ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: list.length,
+                  itemBuilder: (_, i) {
+                    final t = list[i];
+                    final onTrip = t.status == 'onTrip';
+                    return Appear(
+                      index: i,
+                      child: Panel(
+                        accent: onTrip ? AppColors.warning : AppColors.success,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Row(children: [
+                            Expanded(child: Text('بون ${t.ticketNo}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+                            Pill(onTrip ? 'في الطريق' : 'تم التسليم', onTrip ? AppColors.warning : AppColors.success),
+                          ]),
+                          Text(fmt.format(t.createdAt), textDirection: TextDirection.ltr),
+                          Text('${t.customerName} - ${t.site}'),
+                          Text('${t.strength.toStringAsFixed(0)} كجم/سم² - أسمنت ${t.cementContent.toStringAsFixed(0)} - ${methodAr(t.method)} - ${t.materialType}'),
+                          Text('الكمية ${money(t.qty)} | السابقة ${money(t.prevQty)} | المسلّم كله ${money(t.totalDelivered)} م³'),
+                          Text('السائق: ${t.driverName} - عربية ${t.truckNo}'),
+                          if (canWrite && onTrip)
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: TextButton(onPressed: () => ref.read(operationsRepoProvider).markDelivered(t.id), child: const Text('تم التسليم')),
+                            ),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+        );
+  }
+}
+
+class _PourForm extends ConsumerStatefulWidget {
+  const _PourForm();
+  @override
+  ConsumerState<_PourForm> createState() => _PourFormState();
+}
+
+class _PourFormState extends ConsumerState<_PourForm> {
+  final _site = TextEditingController();
+  final _strength = TextEditingController();
+  final _cement = TextEditingController();
+  final _qty = TextEditingController();
+  final _price = TextEditingController();
+  final _material = TextEditingController(text: 'خرسانة جاهزة');
+  String _method = 'pump';
+  String? _customerId;
+
+  @override
+  void dispose() {
+    for (final c in [_site, _strength, _cement, _qty, _price, _material]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final customers = ref.watch(docsProvider('customers')).valueOrNull ?? const <Doc>[];
+    return SheetForm(
+      title: 'صبة جديدة',
+      onSave: () {
+        final c = customers.firstWhere((x) => x.id == _customerId);
+        return ref.read(operationsRepoProvider).addPour(
+              customerId: c.id,
+              customerName: c.s('name'),
+              site: _site.text.trim(),
+              strength: parseNum(_strength.text)!,
+              cementContent: parseNum(_cement.text)!,
+              requiredQty: parseNum(_qty.text)!,
+              pricePerM3: parseNum(_price.text)!,
+              method: _method,
+              materialType: _material.text.trim(),
+            );
+      },
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: DropdownButtonFormField<String>(
+            value: _customerId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'العميل'),
+            items: [for (final c in customers) DropdownMenuItem(value: c.id, child: Text(c.s('name')))],
+            onChanged: (v) => setState(() => _customerId = v),
+            validator: (v) => v == null ? 'اختر العميل (أضفه من صفحة العملاء أولاً)' : null,
+          ),
+        ),
+        appField(_site, 'الموقع'),
+        appField(_strength, 'الجهد (كجم/سم²)', number: true),
+        appField(_cement, 'المحتوى الأسمنتي', number: true),
+        appField(_qty, 'الكمية المطلوبة (م³)', number: true),
+        appField(_price, 'سعر المتر (ج.م)', number: true),
+        appField(_material, 'نوع المادة'),
+        DropdownButtonFormField<String>(
+          value: _method,
+          decoration: const InputDecoration(labelText: 'طريقة الصب'),
+          items: const [DropdownMenuItem(value: 'pump', child: Text('مضخة')), DropdownMenuItem(value: 'chute', child: Text('مزراب'))],
+          onChanged: (v) => setState(() => _method = v ?? _method),
+        ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+}
+
+class _TicketForm extends ConsumerStatefulWidget {
+  const _TicketForm();
+  @override
+  ConsumerState<_TicketForm> createState() => _TicketFormState();
+}
+
+class _TicketFormState extends ConsumerState<_TicketForm> {
+  final _no = TextEditingController();
+  final _driver = TextEditingController();
+  final _truck = TextEditingController();
+  final _qty = TextEditingController();
+  String? _pourId;
+
+  @override
+  void dispose() {
+    for (final c in [_no, _driver, _truck, _qty]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final open = (ref.watch(poursProvider).valueOrNull ?? const <Pour>[]).where((p) => p.status != PourStatus.finished).toList();
+    if (open.isEmpty) return const Padding(padding: EdgeInsets.all(24), child: Text('سجّل صبة جديدة أولاً (أو أعد فتح صبة منتهية).'));
+    return SheetForm(
+      title: 'بون جديد',
+      button: 'حفظ البون',
+      onSave: () => ref.read(operationsRepoProvider).addTicket(
+            pour: open.firstWhere((p) => p.id == _pourId),
+            ticketNo: _no.text.trim(),
+            driverName: _driver.text.trim(),
+            truckNo: _truck.text.trim(),
+            qty: parseNum(_qty.text)!,
+          ),
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: DropdownButtonFormField<String>(
+            value: _pourId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'الصبة'),
+            items: [for (final p in open) DropdownMenuItem(value: p.id, child: Text('${p.customerName} - ${p.site}', overflow: TextOverflow.ellipsis))],
+            onChanged: (v) => setState(() => _pourId = v),
+            validator: (v) => v == null ? 'اختر الصبة' : null,
+          ),
+        ),
+        appField(_no, 'رقم البون'),
+        appField(_driver, 'اسم السائق'),
+        appField(_truck, 'رقم العربية (نفس كود المعدة)'),
+        appField(_qty, 'الكمية (م³)', number: true),
+      ],
+    );
+  }
+}

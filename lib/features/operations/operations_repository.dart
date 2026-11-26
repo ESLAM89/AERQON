@@ -1,0 +1,183 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/data/write_util.dart';
+import '../../core/util/fmt.dart';
+import '../auth/data/auth_repository.dart';
+
+enum PourStatus {
+  inProgress('قيد التنفيذ'),
+  running('شغالة حالياً'),
+  finished('منتهية');
+
+  const PourStatus(this.labelAr);
+  final String labelAr;
+  static PourStatus parse(String? v) =>
+      PourStatus.values.firstWhere((s) => s.name == v, orElse: () => PourStatus.inProgress);
+}
+
+String methodAr(String m) => m == 'pump' ? 'مضخة' : 'مزراب';
+
+class Pour {
+  final String id, customerId, customerName, site, method, materialType;
+  final double strength, cementContent, requiredQty, deliveredQty, pricePerM3;
+  final PourStatus status;
+  Pour._(this.id, this.customerId, this.customerName, this.site, this.method, this.materialType, this.strength,
+      this.cementContent, this.requiredQty, this.deliveredQty, this.pricePerM3, this.status);
+
+  factory Pour.fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data();
+    return Pour._(
+      d.id,
+      m['customerId'] as String? ?? '',
+      m['customerName'] as String? ?? '',
+      m['site'] as String? ?? '',
+      m['method'] as String? ?? 'pump',
+      m['materialType'] as String? ?? '',
+      numOf(m['strength']),
+      numOf(m['cementContent']),
+      numOf(m['requiredQty']),
+      numOf(m['deliveredQty']),
+      numOf(m['pricePerM3']),
+      PourStatus.parse(m['status'] as String?),
+    );
+  }
+}
+
+class Ticket {
+  final String id, ticketNo, customerName, site, method, materialType, driverName, truckNo, status;
+  final double strength, cementContent, qty, prevQty, totalDelivered;
+  final DateTime createdAt;
+  Ticket._(this.id, this.ticketNo, this.customerName, this.site, this.method, this.materialType, this.driverName,
+      this.truckNo, this.status, this.strength, this.cementContent, this.qty, this.prevQty, this.totalDelivered,
+      this.createdAt);
+
+  factory Ticket.fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> d) {
+    final m = d.data();
+    return Ticket._(
+      d.id,
+      m['ticketNo'] as String? ?? '',
+      m['customerName'] as String? ?? '',
+      m['site'] as String? ?? '',
+      m['method'] as String? ?? 'pump',
+      m['materialType'] as String? ?? '',
+      m['driverName'] as String? ?? '',
+      m['truckNo'] as String? ?? '',
+      m['status'] as String? ?? 'onTrip',
+      numOf(m['strength']),
+      numOf(m['cementContent']),
+      numOf(m['qty']),
+      numOf(m['prevQty']),
+      numOf(m['totalDelivered']),
+      (m['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+    );
+  }
+}
+
+class OperationsRepository {
+  OperationsRepository(this.tenantId, this.uid);
+  final String tenantId, uid;
+  final _db = FirebaseFirestore.instance;
+
+  CollectionReference<Map<String, dynamic>> _c(String n) => _db.collection('stations').doc(tenantId).collection(n);
+
+  Future<void> addPour({
+    required String customerId,
+    required String customerName,
+    required String site,
+    required double strength,
+    required double cementContent,
+    required double requiredQty,
+    required double pricePerM3,
+    required String method,
+    required String materialType,
+  }) async {
+    await softWait(_c('pours').doc().set({
+      'customerId': customerId,
+      'customerName': customerName,
+      'site': site,
+      'strength': strength,
+      'cementContent': cementContent,
+      'requiredQty': requiredQty,
+      'pricePerM3': pricePerM3,
+      'method': method,
+      'materialType': materialType,
+      'deliveredQty': 0,
+      'status': PourStatus.inProgress.name,
+      'createdAt': FieldValue.serverTimestamp(),
+      'createdBy': uid,
+    }));
+  }
+
+  Future<void> setPourStatus(String id, PourStatus s) => softWait(_c('pours').doc(id).update({'status': s.name}));
+
+  /// Ticket + pour totals + customer's sales total in ONE batch (works offline).
+  /// Totals come from the pour as last seen on this device; increments keep sales exact.
+  Future<void> addTicket({
+    required Pour pour,
+    required String ticketNo,
+    required String driverName,
+    required String truckNo,
+    required double qty,
+  }) {
+    final pourRef = _c('pours').doc(pour.id);
+    final prev = pour.deliveredQty;
+    final total = prev + qty;
+    final price = pour.pricePerM3;
+    final b = _db.batch();
+    b.set(_c('tickets').doc(), {
+      'ticketNo': ticketNo,
+      'pourId': pour.id,
+      'customerId': pour.customerId,
+      'customerName': pour.customerName,
+      'site': pour.site,
+      'strength': pour.strength,
+      'cementContent': pour.cementContent,
+      'method': pour.method,
+      'materialType': pour.materialType,
+      'driverName': driverName,
+      'truckNo': truckNo,
+      'qty': qty,
+      'unitPrice': price,
+      'prevQty': prev,
+      'totalDelivered': total,
+      'status': 'onTrip',
+      'createdAt': FieldValue.serverTimestamp(),
+      'createdBy': uid,
+    });
+    b.update(pourRef, {
+      'deliveredQty': FieldValue.increment(qty),
+      if (pour.status == PourStatus.inProgress) 'status': PourStatus.running.name,
+    });
+    if (pour.customerId.isNotEmpty && price > 0) {
+      b.update(_c('customers').doc(pour.customerId), {'totalSales': FieldValue.increment(qty * price)});
+    }
+    return softWait(b.commit());
+  }
+
+  Future<void> markDelivered(String ticketId) => softWait(_c('tickets').doc(ticketId).update({'status': 'delivered'}));
+}
+
+final operationsRepoProvider = Provider<OperationsRepository>((ref) {
+  final t = ref.watch(selectedTenantProvider);
+  final uid = ref.watch(authStateProvider).valueOrNull?.uid;
+  return OperationsRepository(t?.tenantId ?? '', uid ?? '');
+});
+
+final poursProvider = StreamProvider<List<Pour>>((ref) {
+  final t = ref.watch(selectedTenantProvider);
+  if (t == null) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('stations').doc(t.tenantId).collection('pours')
+      .orderBy('createdAt', descending: true).limit(200)
+      .snapshots().map((s) => s.docs.map(Pour.fromDoc).toList());
+});
+
+final ticketsProvider = StreamProvider<List<Ticket>>((ref) {
+  final t = ref.watch(selectedTenantProvider);
+  if (t == null) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('stations').doc(t.tenantId).collection('tickets')
+      .orderBy('createdAt', descending: true).limit(300)
+      .snapshots().map((s) => s.docs.map(Ticket.fromDoc).toList());
+});

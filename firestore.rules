@@ -1,0 +1,172 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function signedIn() { return request.auth != null; }
+
+    function memberDoc(t) {
+      return get(/databases/$(db)/documents/stations/$(t)/members/$(request.auth.uid)).data;
+    }
+
+    function station(t) {
+      return get(/databases/$(db)/documents/stations/$(t)).data;
+    }
+
+    // ---- License (set ONLY from the Firebase console / admin tools, never by the app) ----
+    // A station without a `plan` field is a legacy station with full access.
+    function licensed(t) {
+      return !('plan' in station(t))
+        || (station(t).plan == 'trial'
+            && request.time < station(t).createdAt + duration.value(station(t).trialDays, 'd'))
+        || (station(t).plan == 'paid'
+            && (!('paidUntil' in station(t)) || request.time < station(t).paidUntil));
+    }
+    function feat(t, f) {
+      return !('plan' in station(t)) || station(t).plan == 'trial' || f in station(t).features;
+    }
+
+    function isMember(t) {
+      return signedIn()
+        && exists(/databases/$(db)/documents/stations/$(t)/members/$(request.auth.uid))
+        && memberDoc(t).active == true;
+    }
+
+    // true if the member's main role (or any extra role) is in the list
+    function roleIn(t, allowed) {
+      return isMember(t) && (memberDoc(t).role in allowed
+        || ('roles' in memberDoc(t) && memberDoc(t).roles.hasAny(allowed)));
+    }
+
+    function owner(t)     { return roleIn(t, ['manager', 'generalManager']); }
+    function fin(t)       { return roleIn(t, ['manager', 'generalManager', 'accountant']); }
+    function prodRead(t)  { return roleIn(t, ['manager', 'generalManager', 'execution', 'operations', 'fleet', 'accountant', 'reports']); }
+    function prodWrite(t) { return licensed(t) && roleIn(t, ['manager', 'generalManager', 'execution', 'operations']); }
+
+    // Collections grouped by who may use them AND which paid feature they belong to.
+    // Keep in sync with StationRole.can() and kModuleFeature in the app.
+    function canRead(t, c) {
+      return (c in ['customerPayments', 'treasury', 'meta', 'adjustments'] && fin(t) && feat(t, 'finance'))
+        || (c in ['employees', 'attendance', 'leaves', 'advances', 'salaryPayments'] && fin(t) && feat(t, 'hr'))
+        || (c == 'customers' && fin(t))
+        || (c in ['suppliers', 'supplierPayments'] && feat(t, 'finance')
+            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'operations']))
+        || (c in ['purchases', 'materials', 'materialIssues'] && feat(t, 'inventory')
+            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'operations']))
+        || (c in ['equipment', 'fuel', 'maintenance'] && feat(t, 'fleet')
+            && roleIn(t, ['manager', 'generalManager', 'accountant', 'operations', 'fleet']));
+    }
+    function canWrite(t, c) {
+      return licensed(t) && (
+           (c in ['customerPayments', 'treasury', 'meta', 'adjustments'] && fin(t) && feat(t, 'finance'))
+        || (c in ['employees', 'attendance', 'leaves', 'advances', 'salaryPayments'] && fin(t) && feat(t, 'hr'))
+        || (c == 'customers' && fin(t))
+        || (c in ['suppliers', 'supplierPayments'] && fin(t) && (feat(t, 'finance') || feat(t, 'inventory')))
+        || (c in ['suppliers'] && feat(t, 'inventory') && roleIn(t, ['storekeeper']))
+        || (c in ['purchases', 'materials', 'materialIssues'] && feat(t, 'inventory')
+            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper']))
+        || (c in ['equipment', 'fuel', 'maintenance'] && feat(t, 'fleet')
+            && roleIn(t, ['manager', 'generalManager', 'operations', 'fleet'])));
+    }
+
+    // One free trial per account: trials/{uid} is created together with the trial station.
+    match /trials/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['stationId', 'createdAt'])
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'displayName', 'requestedRole', 'createdAt', 'lastLoginAt'])
+        && (!('requestedRole' in request.resource.data)
+            || request.resource.data.requestedRole in ['generalManager', 'manager', 'lab', 'operations',
+               'storekeeper', 'qualityManager', 'accountant', 'fleet', 'reports', 'support']);
+      allow delete: if false;
+    }
+
+    // Station documents: members read; only a first-time trial can be created by the app.
+    // Changing plan / paidUntil / features / limits is done by the platform owner in the console.
+    match /stations/{t} {
+      allow read: if isMember(t);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'status', 'plan', 'trialDays', 'features', 'limits', 'ownerUid', 'createdAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.plan == 'trial'
+        && request.resource.data.status == 'active'
+        && request.resource.data.trialDays <= 7
+        && request.resource.data.limits.maxTickets <= 50
+        && request.resource.data.features.hasOnly(['finance', 'inventory', 'fleet', 'hr'])
+        && request.resource.data.createdAt == request.time
+        && !exists(/databases/$(db)/documents/trials/$(request.auth.uid))
+        && getAfter(/databases/$(db)/documents/trials/$(request.auth.uid)).data.stationId == t;
+      allow update, delete: if false;
+    }
+
+    // Owner asks to unlock paid features; activation is done by the platform owner.
+    match /stations/{t}/upgradeRequests/{id} {
+      allow create: if owner(t) && request.resource.data.keys().hasOnly(['features', 'email', 'createdAt']);
+      allow read: if owner(t);
+      allow update, delete: if false;
+    }
+
+    // Used at login (collection-group query): a user reads only their own membership docs.
+    match /{path=**}/members/{uid} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Only the station manager grants roles.
+    match /stations/{t}/members/{uid} {
+      allow read: if owner(t);
+      // first member of a brand-new trial station = its creator, as manager
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.uid == uid
+        && request.resource.data.role == 'manager' && request.resource.data.active == true
+        && !exists(/databases/$(db)/documents/stations/$(t))
+        && getAfter(/databases/$(db)/documents/stations/$(t)).data.ownerUid == uid;
+      allow create, update: if owner(t) && licensed(t) && request.resource.data.uid == uid
+        && request.resource.data.role in ['generalManager', 'manager', 'lab', 'operations', 'storekeeper',
+             'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution', 'viewer'];
+      allow delete: if false;
+    }
+
+    // A new user asks to join a station by its code; the manager approves.
+    match /stations/{t}/joinRequests/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.uid == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'name', 'requestedRole', 'status', 'createdAt']);
+      allow read: if signedIn() && (request.auth.uid == uid || owner(t));
+      allow update: if owner(t) && licensed(t);
+      allow delete: if false;
+    }
+
+    match /stations/{t}/pours/{id} {
+      allow read: if prodRead(t);
+      allow create, update: if prodWrite(t);
+      allow delete: if false;
+    }
+
+    match /stations/{t}/tickets/{id} {
+      allow read: if prodRead(t);
+      allow create: if prodWrite(t) && request.resource.data.qty is number && request.resource.data.qty > 0;
+      allow update: if prodWrite(t)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    // Execution/operations can read customer names and, when they create a ticket, add to totalSales only.
+    match /stations/{t}/customers/{id} {
+      allow read: if roleIn(t, ['execution', 'operations']);
+      allow update: if prodWrite(t)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalSales']);
+    }
+
+    // Everything else in a station, by group. Deleting is never allowed (use active=false / reversing entries).
+    match /stations/{t}/{coll}/{id} {
+      allow read: if canRead(t, coll);
+      allow create, update: if canWrite(t, coll);
+      allow delete: if false;
+    }
+  }
+}
