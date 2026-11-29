@@ -158,7 +158,7 @@ class _Operations extends ConsumerWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(active[i].customerName, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
-                  Text('${active[i].site} - ${methodAr(active[i].method)}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                  Text('${active[i].site} - ${methodAr(active[i].method)}', style: TextStyle(fontSize: 12, color: AppColors.muted)),
                 ]),
               ),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -230,7 +230,7 @@ class _LicenseBanner extends ConsumerWidget {
               child: LinearProgressIndicator(value: (used / cap).clamp(0, 1).toDouble(), minHeight: 8, color: color, backgroundColor: AppColors.border),
             ),
             const SizedBox(height: 4),
-            Text('$used من $cap بون في النسخة التجريبية', style: const TextStyle(fontSize: 11, color: Colors.black54)),
+            Text('$used من $cap بون في النسخة التجريبية', style: TextStyle(fontSize: 11, color: AppColors.muted)),
           ],
         ]),
       ),

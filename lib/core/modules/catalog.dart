@@ -49,7 +49,7 @@ const kCategories = <ModuleCategory>[
   ModuleCategory('tax', 'الضرائب والفاتورة الإلكترونية', Icons.gavel_rounded, AppColors.pink, [
     AppModule('الفواتير الإلكترونية', Icons.qr_code_2_rounded, '/invoices?eta=1', 'invoices', keywords: 'ETA منظومة'),
     AppModule('إقرار القيمة المضافة', Icons.percent_rounded, '/tax/vat', 'tax', keywords: 'ضريبة خصم منبع'),
-    AppModule('إعدادات الضرائب', Icons.tune_rounded, '/company', 'tax', keywords: 'رقم تسجيل نشاط'),
+    AppModule('إعدادات الضرائب', Icons.tune_rounded, '/company', 'company', keywords: 'رقم تسجيل نشاط ETA'),
   ]),
   ModuleCategory('fleet', 'الأسطول والمعدات', Icons.local_shipping_rounded, AppColors.warning, [
     AppModule('المعدات والسيارات', Icons.local_shipping_rounded, '/equipment', 'equipment', keywords: 'وقود صيانة خلاطة'),

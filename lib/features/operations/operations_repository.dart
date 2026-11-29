@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/tenant/branch_scope.dart';
+
 import '../../core/data/write_util.dart';
 import '../../core/util/fmt.dart';
 import '../auth/data/auth_repository.dart';
@@ -75,8 +77,10 @@ class Ticket {
 }
 
 class OperationsRepository {
-  OperationsRepository(this.tenantId, this.uid);
+  OperationsRepository(this.tenantId, this.uid, {this.branch});
   final String tenantId, uid;
+  final BranchRef? branch; // stamped on pours and tickets
+  Map<String, String> get _branch => branch == null ? const {} : {'branchId': branch!.id, 'branchName': branch!.name};
   final _db = FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> _c(String n) => _db.collection('stations').doc(tenantId).collection(n);
@@ -104,6 +108,7 @@ class OperationsRepository {
       'materialType': materialType,
       'deliveredQty': 0,
       'status': PourStatus.inProgress.name,
+      ..._branch,
       'createdAt': FieldValue.serverTimestamp(),
       'createdBy': uid,
     }));
@@ -142,6 +147,7 @@ class OperationsRepository {
       'prevQty': prev,
       'totalDelivered': total,
       'status': 'onTrip',
+      ..._branch,
       'createdAt': FieldValue.serverTimestamp(),
       'createdBy': uid,
     });
@@ -161,23 +167,30 @@ class OperationsRepository {
 final operationsRepoProvider = Provider<OperationsRepository>((ref) {
   final t = ref.watch(selectedTenantProvider);
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
-  return OperationsRepository(t?.tenantId ?? '', uid ?? '');
+  return OperationsRepository(t?.tenantId ?? '', uid ?? '', branch: ref.watch(selectedBranchProvider));
 });
+
+bool _inBranch(Ref ref, Map<String, dynamic> m) {
+  final b = ref.read(selectedBranchProvider);
+  return b == null || m['branchId'] == b.id;
+}
 
 final poursProvider = StreamProvider<List<Pour>>((ref) {
   final t = ref.watch(selectedTenantProvider);
+  ref.watch(selectedBranchProvider);
   if (t == null) return Stream.value(const []);
   return FirebaseFirestore.instance
       .collection('stations').doc(t.tenantId).collection('pours')
-      .orderBy('createdAt', descending: true).limit(200)
-      .snapshots().map((s) => s.docs.map(Pour.fromDoc).toList());
+      .orderBy('createdAt', descending: true).limit(500)
+      .snapshots().map((s) => s.docs.where((d) => _inBranch(ref, d.data())).map(Pour.fromDoc).toList());
 });
 
 final ticketsProvider = StreamProvider<List<Ticket>>((ref) {
   final t = ref.watch(selectedTenantProvider);
+  ref.watch(selectedBranchProvider);
   if (t == null) return Stream.value(const []);
   return FirebaseFirestore.instance
       .collection('stations').doc(t.tenantId).collection('tickets')
-      .orderBy('createdAt', descending: true).limit(300)
-      .snapshots().map((s) => s.docs.map(Ticket.fromDoc).toList());
+      .orderBy('createdAt', descending: true).limit(1000)
+      .snapshots().map((s) => s.docs.where((d) => _inBranch(ref, d.data())).map(Ticket.fromDoc).toList());
 });

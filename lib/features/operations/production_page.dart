@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
 
 import '../../core/data/entity_repo.dart';
+import '../../core/export/export_service.dart';
+import '../../core/export/export_table.dart';
 import '../../core/license/license.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
@@ -29,22 +31,42 @@ class _ProductionPageState extends ConsumerState<ProductionPage> with SingleTick
   @override
   Widget build(BuildContext context) {
     final canWrite = ref.watch(activeRoleProvider)?.canWriteProduction ?? false;
-    return Scaffold(
-      backgroundColor: AppColors.navy,
+    final wide = isWide(context);
+    final pours = ref.watch(poursProvider).valueOrNull ?? const <Pour>[];
+    final tickets = ref.watch(ticketsProvider).valueOrNull ?? const <Ticket>[];
+    final company = ref.watch(companyProvider)?.s('legalName') ?? '';
+    ExportTable table() => _tabs.index == 0
+        ? ExportTable(
+            title: 'الصبات',
+            company: company,
+            columns: const [ExportColumn('العميل'), ExportColumn('الموقع'), ExportColumn('الطريقة'), ExportColumn('الجهد', numeric: true),
+              ExportColumn('المطلوب م³', numeric: true), ExportColumn('المورّد م³', numeric: true), ExportColumn('سعر المتر', numeric: true), ExportColumn('الحالة')],
+            rows: [for (final p in pours) [p.customerName, p.site, methodAr(p.method), p.strength, p.requiredQty, p.deliveredQty, p.pricePerM3, p.status.labelAr]],
+            totals: ['الإجمالي', null, null, null, pours.fold<double>(0, (a, p) => a + p.requiredQty), pours.fold<double>(0, (a, p) => a + p.deliveredQty), null, null],
+          )
+        : ExportTable(
+            title: 'البونات',
+            company: company,
+            columns: const [ExportColumn('رقم البون'), ExportColumn('التاريخ'), ExportColumn('العميل'), ExportColumn('الموقع'), ExportColumn('السائق'),
+              ExportColumn('السيارة'), ExportColumn('الكمية م³', numeric: true), ExportColumn('الجهد', numeric: true), ExportColumn('الحالة')],
+            rows: [for (final t in tickets) [t.ticketNo, t.createdAt, t.customerName, t.site, t.driverName, t.truckNo, t.qty, t.strength, t.status == 'onTrip' ? 'في الطريق' : 'تم التسليم']],
+            totals: ['الإجمالي', null, null, null, null, null, tickets.fold<double>(0, (a, t) => a + t.qty), null, null],
+          );
+    final scaffold = Scaffold(
       appBar: AppBar(
-        title: const Text('التنفيذ'),
-        actions: Navigator.of(context).canPop() ? [IconButton(icon: const Icon(Icons.chevron_left, size: 30), onPressed: () => context.pop())] : null,
+        title: const Text('الإنتاج والصبات'),
+        actions: [ExportButton(category: 'الإنتاج', table: table), const BranchSwitcher(dense: true), const SizedBox(width: 8)],
         bottom: TabBar(
           controller: _tabs,
           indicatorColor: AppColors.gold,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white60,
+          labelColor: AppColors.blue,
+          unselectedLabelColor: AppColors.muted,
           tabs: const [Tab(text: 'الصبات'), Tab(text: 'البونات')],
         ),
       ),
-      bottomNavigationBar: const AppBottomNav(current: 2),
+      bottomNavigationBar: wide ? null : const AppBottomNav(current: 2),
       body: Container(
-        decoration: BoxDecoration(color: AppColors.lightGray, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        color: AppColors.bg,
         child: Column(children: [
           Expanded(child: TabBarView(controller: _tabs, children: [_PoursTab(canWrite), _TicketsTab(canWrite)])),
           if (canWrite)
@@ -84,6 +106,8 @@ class _ProductionPageState extends ConsumerState<ProductionPage> with SingleTick
         ]),
       ),
     );
+    if (!wide) return scaffold;
+    return Row(children: [const ErpSidebar(), VerticalDivider(width: 1, color: AppColors.border), Expanded(child: scaffold)]);
   }
 }
 
@@ -140,7 +164,7 @@ class _TicketsTab extends ConsumerWidget {
   final bool canWrite;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final fmt = DateFormat('yyyy/MM/dd  HH:mm', 'en');
+    final fmt = DateFormat('yyyy/MM/dd  HH:mm', 'en_US');
     return ref.watch(ticketsProvider).when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('$e', textDirection: TextDirection.ltr)),

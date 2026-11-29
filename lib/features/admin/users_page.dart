@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/auth/roles.dart';
 import '../../core/data/entity_repo.dart';
+import '../../core/export/export_service.dart';
+import '../../core/export/export_table.dart';
 import '../../core/license/license.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -21,6 +23,20 @@ class UsersPage extends ConsumerWidget {
     final full = lic.usersCapReached(active);
     return NavyScaffold(
       title: 'المستخدمون والصلاحيات',
+      actions: [
+        ExportButton(
+          category: 'الإدارة',
+          table: () => ExportTable(
+            title: 'المستخدمون والصلاحيات',
+            company: ref.read(companyProvider)?.s('legalName') ?? '',
+            columns: const [ExportColumn('الاسم'), ExportColumn('البريد'), ExportColumn('الوظيفة'), ExportColumn('القسم'), ExportColumn('الحالة')],
+            rows: [
+              for (final m in members)
+                [m.s('name'), m.s('email'), StationRole.fromString(m.s('role')).labelAr, StationRole.fromString(m.s('role')).category.labelAr, m.data['active'] != false ? 'نشط' : 'موقوف'],
+            ],
+          ),
+        ),
+      ],
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Panel(
           accent: full ? AppColors.danger : AppColors.success,

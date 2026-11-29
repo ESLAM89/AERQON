@@ -118,7 +118,7 @@ class _NoAccessPageState extends ConsumerState<NoAccessPage> {
                 const SizedBox(height: 12),
                 const Text('ابدأ مع AERQON', textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
-                Text(user?.email ?? '', textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: const TextStyle(color: Colors.black54)),
+                Text(user?.email ?? '', textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(color: AppColors.muted)),
                 if (requested != null) ...[
                   const SizedBox(height: 6),
                   Text('الوظيفة المطلوبة: ${StationRole.fromString(requested).labelAr}', textAlign: TextAlign.center),
@@ -128,14 +128,14 @@ class _NoAccessPageState extends ConsumerState<NoAccessPage> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     const Text('محطة جديدة؟ جرّب مجاناً', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                     Text('${AppConfig.trialDays} أيام بكل المميزات - حتى ${AppConfig.trialMaxTickets} بون',
-                        style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                        style: TextStyle(color: AppColors.muted, fontSize: 12)),
                     const SizedBox(height: 10),
                     TextField(controller: _plant, decoration: const InputDecoration(labelText: 'اسم المحطة', prefixIcon: Icon(Icons.factory_outlined))),
                     const SizedBox(height: 10),
                     PFilledButton(onPressed: _busy || user == null ? null : () => _startTrial(user, requested), child: const Text('ابدأ التجربة المجانية')),
                   ]),
                 ),
-                const Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('أو انضم لمحطة موجودة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54))),
+                Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('أو انضم لمحطة موجودة', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted))),
                 if (_sent)
                   const Text('تم إرسال طلبك لمدير المحطة. بعد موافقته اضغط تحديث.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w700))
                 else ...[

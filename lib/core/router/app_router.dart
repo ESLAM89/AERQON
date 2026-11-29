@@ -17,6 +17,10 @@ import '../../features/hr/hr_pages.dart';
 import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
 import '../../features/home/apps_page.dart';
+import '../../features/banking/presentation/banks_pages.dart';
+import '../../features/company/company_pages.dart';
+import '../../features/einvoice/presentation/invoices_pages.dart';
+import '../../features/einvoice/presentation/vat_page.dart';
 import '../../features/intelligence/presentation/intelligence_page.dart';
 import '../../features/modules/module_pages.dart';
 import '../../features/reports/finance_report_page.dart';
@@ -131,6 +135,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       r(Routes.dashboard, () => const DashboardPage()),
       r('/more', () => const MorePage()),
       r('/apps', () => const AppsPage()),
+      r('/banks', () => const BanksPage()),
+      rp('/banks/:id', (id) => BankAccountPage(id)),
+      GoRoute(path: '/banks/:id/reconcile', builder: (_, s) => ReconcilePage(s.pathParameters['id']!)),
+      GoRoute(path: '/invoices', builder: (_, s) => InvoicesPage(etaFocus: s.uri.queryParameters['eta'] == '1')),
+      GoRoute(path: '/invoices/new', builder: (_, s) => InvoiceEditorPage(creditFor: s.uri.queryParameters['credit'])),
+      rp('/invoices/:id', (id) => InvoiceDetailPage(id)),
+      r('/tax/vat', () => const VatReturnPage()),
+      r('/company', () => const CompanyPage()),
+      r('/branches', () => const BranchesPage()),
+      r('/documents', () => const DocumentsPage()),
       r('/subscription', () => const SubscriptionPage()),
       r('/execution', () => const ProductionPage()),
       r('/customers', () => const CustomersPage()),

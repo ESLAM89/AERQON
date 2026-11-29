@@ -47,7 +47,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('استعادة كلمة المرور', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
           const SizedBox(height: 8),
-          const Text('اكتب بريدك وسنرسل لك رابطاً لإعادة تعيين كلمة المرور', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+          Text('اكتب بريدك وسنرسل لك رابطاً لإعادة تعيين كلمة المرور', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
           const SizedBox(height: 22),
           if (_sent)
             const Text('تم الإرسال. راجع صندوق الوارد والرسائل غير المرغوبة.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w700))

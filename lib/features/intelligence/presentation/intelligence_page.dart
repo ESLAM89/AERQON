@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/data/defs.dart';
 import '../../../core/data/entity_repo.dart';
+import '../../../core/export/export_service.dart';
+import '../../../core/export/export_table.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/util/fmt.dart';
 import '../../../core/widgets/app_widgets.dart';
@@ -26,7 +28,7 @@ class _Inputs {
   _Inputs(this.materials, this.purchases, this.mixDocs, this.tickets, this.pours, this.issues);
   final List<Doc> materials, purchases, mixDocs, tickets, pours, issues;
 
-  static final _cutoff = DateTime.now().subtract(const Duration(days: 90));
+  static final _cutoff = DateTime.now().subtract(Duration(days: 90));
 
   late final Map<String, String> names = {for (final m in materials) m.id: m.s('name')};
   late final Map<String, double> unitCost =
@@ -73,7 +75,7 @@ class _IntelligencePageState extends ConsumerState<IntelligencePage> {
 
   @override
   Widget build(BuildContext context) {
-    List<Doc> docs(String c) => ref.watch(docsProvider(c)).valueOrNull ?? const <Doc>[];
+    List<Doc> docs(String c) => ref.watch(docsProvider(c)).valueOrNull ?? <Doc>[];
     final inp = _Inputs(docs('materials'), docs('purchases'), docs('mixDesigns'), docs('tickets'), docs('pours'), docs('materialIssues'));
     final owner = ref.watch(activeRoleProvider)?.isOwnerLevel ?? false;
 
@@ -88,18 +90,34 @@ class _IntelligencePageState extends ConsumerState<IntelligencePage> {
 
     return NavyScaffold(
       title: 'التحليل واتخاذ القرار',
+      actions: [
+        ExportButton(
+          category: 'التحليل',
+          table: () => ExportTable(
+            title: 'هامش العملاء فوق تكلفة الخامات',
+            company: ref.read(companyProvider)?.s('legalName') ?? '',
+            subtitle: 'هامش فوق الخامات فقط - ليس صافي ربح',
+            columns: [ExportColumn('العميل'), ExportColumn('الكمية م³', numeric: true), ExportColumn('الإيراد', numeric: true),
+              ExportColumn('الكمية المحسوبة التكلفة', numeric: true), ExportColumn('تكلفة الخامات', numeric: true), ExportColumn('الهامش', numeric: true), ExportColumn('الهامش %', numeric: true)],
+            rows: [
+              for (final r in profitByCustomer(inp.sales, inp.costByStrength))
+                [r.name, r.qty, r.revenue, r.costedQty, r.cost, r.contribution, r.contributionPct == null ? null : r.contributionPct! * 100],
+            ],
+          ),
+        ),
+      ],
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(
           height: 44,
           child: ListView(scrollDirection: Axis.horizontal, children: [
             for (var i = 0; i < _tabs.length; i++)
               Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
+                padding: EdgeInsetsDirectional.only(end: 8),
                 child: ChoiceChip(label: Text(_tabs[i]), selected: _tab == i, onSelected: (_) => setState(() => _tab = i)),
               ),
           ]),
         ),
-        const SizedBox(height: 12),
+        SizedBox(height: 12),
         body,
       ]),
     );
@@ -107,8 +125,8 @@ class _IntelligencePageState extends ConsumerState<IntelligencePage> {
 
   // ------------------------------------------------------------ pieces
 
-  Widget _note(String t, {Color color = Colors.black54}) =>
-      Padding(padding: const EdgeInsets.only(top: 6), child: Text(t, style: TextStyle(fontSize: 12, color: color)));
+  Widget _note(String t, {Color? color}) =>
+      Padding(padding: const EdgeInsets.only(top: 6), child: Text(t, style: TextStyle(fontSize: 12, color: color ?? AppColors.muted)));
 
   Widget _missing(List<String> items) => items.isEmpty
       ? const SizedBox.shrink()

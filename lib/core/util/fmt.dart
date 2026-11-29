@@ -1,20 +1,20 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 
-final _money = NumberFormat('#,##0.##', 'en');
+final _money = NumberFormat('#,##0.##', 'en_US');
 String money(num v) => _money.format(v);
 double numOf(Object? v) => (v as num?)?.toDouble() ?? 0;
 DateTime? dateOf(Object? v) => v is Timestamp ? v.toDate() : (v is DateTime ? v : null);
 String dateStr(Object? v) {
   final d = dateOf(v);
-  return d == null ? '' : DateFormat('yyyy/MM/dd', 'en').format(d);
+  return d == null ? '' : DateFormat('yyyy/MM/dd', 'en_US').format(d);
 }
 
-String dayKey(DateTime d) => DateFormat('yyyy-MM-dd', 'en').format(d);
-String monthKey(DateTime d) => DateFormat('yyyy-MM', 'en').format(d);
+String dayKey(DateTime d) => DateFormat('yyyy-MM-dd', 'en_US').format(d);
+String monthKey(DateTime d) => DateFormat('yyyy-MM', 'en_US').format(d);
 String timeStr(Object? v) {
   final d = dateOf(v);
-  return d == null ? '--:--' : DateFormat('HH:mm', 'en').format(d);
+  return d == null ? '--:--' : DateFormat('HH:mm', 'en_US').format(d);
 }
 
 bool sameMonth(DateTime? d, DateTime m) => d != null && d.year == m.year && d.month == m.month;

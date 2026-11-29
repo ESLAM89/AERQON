@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/entity_repo.dart';
+import '../../core/export/export_service.dart';
+import '../../core/export/export_table.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -28,7 +30,8 @@ class _FinanceReportPageState extends ConsumerState<FinanceReportPage> {
     final sales = _sum(tickets, 'qty', dateKey: 'createdAt', by: (d) => d.n('qty') * d.n('unitPrice'));
     final qty = _sum(tickets, 'qty', dateKey: 'createdAt');
     final collected = _sum(docs('customerPayments'), 'amount');
-    final purchases = _sum(docs('purchases'), 'total');
+    // purchases before VAT (input VAT is recoverable and appears in the VAT return)
+    final purchases = _sum(docs('purchases'), 'total', by: (d) => d.n('net') != 0 ? d.n('net') : d.n('total'));
     final paidSuppliers = _sum(docs('supplierPayments'), 'amount');
     final exp = _sum(docs('expenses'), 'amount');
     final fuel = _sum(docs('fuel'), 'amount');
@@ -39,6 +42,20 @@ class _FinanceReportPageState extends ConsumerState<FinanceReportPage> {
     final rec = docs('customers').fold<double>(0, (a, c) => a + c.n('openingBalance') + c.n('totalSales') - c.n('totalPaid'));
     final pay = docs('suppliers').fold<double>(0, (a, s) => a + s.n('openingBalance') + s.n('totalPurchases') - s.n('totalPaid'));
     final bal = ref.watch(docProvider(('meta', 'treasury'))).valueOrNull?.n('balance') ?? 0;
+    final banks = docs('bankAccounts').fold<double>(0, (a, b) => a + b.n('openingBalance') + b.n('balance'));
+    final company = ref.watch(companyProvider)?.s('legalName') ?? '';
+    ExportTable table() => ExportTable(
+          title: 'الملخص المالي ${monthKey(_m)}',
+          company: company,
+          subtitle: 'تقدير على أساس تواريخ التسجيل - ليس صافي ربح محاسبي',
+          columns: const [ExportColumn('البند'), ExportColumn('القيمة (ج.م)', numeric: true)],
+          rows: [
+            ['مبيعات الشهر', sales], ['كمية المبيعات (م³)', qty], ['المحصّل من العملاء', collected],
+            ['مشتريات الخامات (قبل الضريبة)', purchases], ['مصروفات عامة', exp], ['وقود', fuel], ['صيانة', maint], ['رواتب مصروفة', salaries],
+            ['إجمالي المصروفات التشغيلية', opex], ['النتيجة التقديرية', estimate],
+            ['رصيد الخزينة', bal], ['أرصدة البنوك', banks], ['مستحقات على العملاء', rec], ['مستحقات للموردين', pay], ['المسدد للموردين هذا الشهر', paidSuppliers],
+          ],
+        );
 
     Widget row(String l, double v, {Color? c, bool bold = false}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 5),
@@ -50,6 +67,7 @@ class _FinanceReportPageState extends ConsumerState<FinanceReportPage> {
 
     return NavyScaffold(
       title: 'التقارير المالية',
+      actions: [ExportButton(category: 'التقارير', table: table)],
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           IconButton(onPressed: () => setState(() => _m = DateTime(_m.year, _m.month - 1)), icon: const Icon(Icons.chevron_right)),
@@ -58,7 +76,7 @@ class _FinanceReportPageState extends ConsumerState<FinanceReportPage> {
         ]),
         Panel(
           child: Column(children: [
-            const Align(alignment: Alignment.centerRight, child: Text('الإيرادات والتحصيل', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+            Align(alignment: Alignment.centerRight, child: Text('الإيرادات والتحصيل', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue))),
             row('مبيعات الشهر (إيراد)', sales, c: AppColors.success),
             row('كمية المبيعات (م³)', qty),
             row('المحصّل من العملاء (نقدي)', collected),
@@ -66,7 +84,7 @@ class _FinanceReportPageState extends ConsumerState<FinanceReportPage> {
         ),
         Panel(
           child: Column(children: [
-            const Align(alignment: Alignment.centerRight, child: Text('التكاليف والمصروفات', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+            Align(alignment: Alignment.centerRight, child: Text('التكاليف والمصروفات', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue))),
             row('مشتريات الخامات', purchases),
             row('مصروفات عامة', exp),
             row('وقود', fuel),
@@ -79,15 +97,16 @@ class _FinanceReportPageState extends ConsumerState<FinanceReportPage> {
         Panel(
           child: Column(children: [
             row('نتيجة تقديرية = مبيعات - مشتريات - مصروفات', estimate, c: estimate >= 0 ? AppColors.success : AppColors.danger, bold: true),
-            const Text(
+            Text(
                 'تقدير على أساس تواريخ التسجيل، وليس صافي ربح محاسبي (لا يشمل الإهلاك أو تسوية المخزون أو الاستحقاقات).',
-                style: TextStyle(fontSize: 11, color: Colors.black54)),
+                style: TextStyle(fontSize: 11, color: AppColors.muted)),
           ]),
         ),
         Panel(
           child: Column(children: [
-            const Align(alignment: Alignment.centerRight, child: Text('المراكز الحالية (حتى اليوم)', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.navy))),
+            Align(alignment: Alignment.centerRight, child: Text('المراكز الحالية (حتى اليوم)', style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue))),
             row('رصيد الخزينة', bal),
+            if (banks != 0) row('أرصدة البنوك', banks),
             row('مستحقات على العملاء', rec),
             row('مستحقات للموردين', pay),
             row('المسدد للموردين هذا الشهر', paidSuppliers),

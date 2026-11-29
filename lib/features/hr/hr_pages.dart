@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
+import '../../core/export/export_service.dart';
+import '../../core/export/export_table.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -82,9 +84,24 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     final att = {for (final a in ref.watch(docsWhereProvider(('attendance', 'date', key))).valueOrNull ?? const <Doc>[]) a.s('employeeId'): a};
     final repo = ref.read(entityRepoProvider);
     const names = {'present': 'حاضر', 'absent': 'غائب', 'leave': 'إجازة'};
+    final company = ref.watch(companyProvider)?.s('legalName') ?? '';
     return NavyScaffold(
       title: 'الحضور والانصراف',
       scroll: false,
+      actions: [
+        ExportButton(
+          category: 'الموارد البشرية',
+          table: () => ExportTable(
+            title: 'الحضور والانصراف ${dateStr(_day)}',
+            company: company,
+            columns: const [ExportColumn('العامل'), ExportColumn('الوظيفة'), ExportColumn('الحالة'), ExportColumn('الحضور'), ExportColumn('الانصراف'), ExportColumn('إضافي (ساعة)', numeric: true)],
+            rows: [
+              for (final e in emps)
+                [e.s('name'), e.s('jobTitle'), names[att[e.id]?.s('status')] ?? 'لم يُسجّل', timeStr(att[e.id]?.data['checkIn']), timeStr(att[e.id]?.data['checkOut']), att[e.id]?.n('overtimeHours') ?? 0],
+            ],
+          ),
+        ),
+      ],
       child: Column(children: [
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           IconButton(onPressed: () => setState(() => _day = _day.subtract(const Duration(days: 1))), icon: const Icon(Icons.chevron_right)),
@@ -109,7 +126,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                     return Appear(
                       index: i,
                       child: Panel(
-                        accent: st == 'present' ? AppColors.success : (st == 'absent' ? AppColors.danger : (st == 'leave' ? AppColors.warning : Colors.black26)),
+                        accent: st == 'present' ? AppColors.success : (st == 'absent' ? AppColors.danger : (st == 'leave' ? AppColors.warning : AppColors.faint)),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Row(children: [
                             Expanded(child: Text(e.s('name'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
@@ -117,7 +134,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                           ]),
                           if (a != null)
                             Text('حضور ${timeStr(a.data['checkIn'])}  -  انصراف ${timeStr(a.data['checkOut'])}  -  إضافي ${money(a.n('overtimeHours'))} س',
-                                style: const TextStyle(fontSize: 12, color: Colors.black54)),
+                                style: TextStyle(fontSize: 12, color: AppColors.muted)),
                           const SizedBox(height: 8),
                           Wrap(spacing: 8, runSpacing: 4, children: [
                             ActionChip(label: const Text('حضور الآن'), onPressed: () => repo.setAttendance(e, key, {'status': 'present', 'checkIn': Timestamp.now()})),
@@ -187,9 +204,30 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
 
     final slips = {for (final e in emps) e.id: slip(e)};
     final totalNet = slips.values.fold<double>(0, (a, s) => a + (s['net'] as double));
+    final company = ref.watch(companyProvider)?.s('legalName') ?? '';
+    double v(Doc e, String k) => ((slips[e.id]![k]) as num).toDouble();
     return NavyScaffold(
       title: 'الرواتب',
       scroll: false,
+      actions: [
+        ExportButton(
+          category: 'الموارد البشرية',
+          table: () => ExportTable(
+            title: 'مسير رواتب $mk',
+            company: company,
+            columns: const [
+              ExportColumn('العامل'), ExportColumn('الأساسي', numeric: true), ExportColumn('أيام الغياب', numeric: true), ExportColumn('خصم الغياب', numeric: true),
+              ExportColumn('الإضافي', numeric: true), ExportColumn('مكافآت', numeric: true), ExportColumn('جزاءات', numeric: true), ExportColumn('سلف', numeric: true),
+              ExportColumn('الصافي', numeric: true), ExportColumn('الحالة'),
+            ],
+            rows: [
+              for (final e in emps)
+                [e.s('name'), v(e, 'base'), v(e, 'absentDays'), v(e, 'absenceDeduction'), v(e, 'overtimePay'), v(e, 'bonuses'), v(e, 'penalties'), v(e, 'advances'), v(e, 'net'), paid[e.id] != null ? 'تم الصرف' : 'لم يُصرف'],
+            ],
+            totals: ['الإجمالي', null, null, null, null, null, null, null, totalNet, null],
+          ),
+        ),
+      ],
       child: Column(children: [
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           IconButton(onPressed: () => setState(() => _m = DateTime(_m.year, _m.month - 1)), icon: const Icon(Icons.chevron_right)),
@@ -198,7 +236,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
         ]),
         Panel(child: Row(children: [
           const Expanded(child: Text('إجمالي صافي الرواتب', style: TextStyle(fontWeight: FontWeight.w700))),
-          Text('${money(totalNet)} ج.م', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
+          Text('${money(totalNet)} ج.م', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.blue)),
         ])),
         Expanded(
           child: emps.isEmpty

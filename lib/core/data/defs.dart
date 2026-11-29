@@ -16,6 +16,12 @@ final customerDef = EntityDef(
     FieldDef('phone', 'الهاتف', FT.text, required: false),
     FieldDef('project', 'المشروع / الموقع', FT.text, required: false),
     FieldDef('openingBalance', 'رصيد افتتاحي (مستحق على العميل)', FT.number, required: false, initial: 0),
+    FieldDef('taxType', 'نوع العميل ضريبياً', FT.choice, required: false, options: [('B', 'شركة / منشأة'), ('P', 'فرد'), ('F', 'أجنبي')]),
+    FieldDef('taxId', 'رقم التسجيل الضريبي (9 أرقام) أو الرقم القومي', FT.text, required: false),
+    FieldDef('governate', 'المحافظة', FT.text, required: false),
+    FieldDef('regionCity', 'المدينة / المنطقة', FT.text, required: false),
+    FieldDef('street', 'الشارع', FT.text, required: false),
+    FieldDef('buildingNumber', 'رقم المبنى', FT.text, required: false),
   ],
   defaults: {'totalSales': 0, 'totalPaid': 0},
   titleOf: (d) => _s(d, 'name'),
@@ -87,6 +93,7 @@ final fuelDef = EntityDef(
     FieldDef('liters', 'اللترات', FT.number),
     FieldDef('amount', 'إجمالي التكلفة', FT.number),
     FieldDef('date', 'التاريخ', FT.date),
+    bankPaidField,
   ],
   hook: const TreasuryHook('وقود', personKey: 'equipmentName'),
   titleOf: (d) => _s(d, 'equipmentName'),
@@ -104,6 +111,7 @@ final maintDef = EntityDef(
     FieldDef('description', 'وصف الصيانة', FT.multiline),
     FieldDef('amount', 'التكلفة', FT.number),
     FieldDef('date', 'التاريخ', FT.date),
+    bankPaidField,
   ],
   hook: const TreasuryHook('صيانة', personKey: 'equipmentName'),
   titleOf: (d) => _s(d, 'equipmentName'),
@@ -140,6 +148,7 @@ final advanceDef = EntityDef(
     FieldDef('amount', 'المبلغ', FT.number),
     FieldDef('date', 'التاريخ', FT.date),
     FieldDef('notes', 'ملاحظات', FT.text, required: false),
+    bankPaidField,
   ],
   hook: const TreasuryHook('سلفة عامل', personKey: 'employeeName'),
   titleOf: (d) => _s(d, 'employeeName'),
@@ -205,6 +214,7 @@ final expenseDef = EntityDef(
     FieldDef('description', 'البيان', FT.text, required: false),
     FieldDef('amount', 'المبلغ', FT.number),
     FieldDef('date', 'التاريخ', FT.date),
+    bankPaidField,
   ],
   hook: const TreasuryHook('مصروف', personKey: 'category'),
   titleOf: (d) => _s(d, 'category'),
@@ -352,3 +362,58 @@ final recommendationDef = EntityDef(
   subtitleOf: (d) => _join([_s(d, 'description'), dateStr(d['createdAt'])]),
   trailingOf: (d) => recStatusAr[_s(d, 'status')] ?? '',
 );
+
+// ---------------------------------------------------------------- Banking / branches
+
+final bankAccountDef = EntityDef(
+  collection: 'bankAccounts',
+  icon: Icons.account_balance_rounded,
+  title: 'الحسابات البنكية',
+  singular: 'حساب بنكي',
+  fields: const [
+    FieldDef('name', 'اسم الحساب (مثال: البنك الأهلي - جاري)', FT.text),
+    FieldDef('bank', 'البنك', FT.choice, options: [
+      ('البنك الأهلي المصري', 'البنك الأهلي المصري'),
+      ('بنك مصر', 'بنك مصر'),
+      ('البنك التجاري الدولي CIB', 'البنك التجاري الدولي CIB'),
+      ('بنك القاهرة', 'بنك القاهرة'),
+      ('بنك الإسكندرية', 'بنك الإسكندرية'),
+      ('QNB الأهلي', 'QNB الأهلي'),
+      ('بنك فيصل الإسلامي', 'بنك فيصل الإسلامي'),
+      ('بنك أبوظبي الأول', 'بنك أبوظبي الأول'),
+      ('HSBC', 'HSBC'),
+      ('أخرى', 'أخرى'),
+    ]),
+    FieldDef('accountNo', 'رقم الحساب', FT.text),
+    FieldDef('iban', 'IBAN', FT.text, required: false),
+    FieldDef('currency', 'العملة', FT.choice, options: [('EGP', 'جنيه مصري'), ('USD', 'دولار أمريكي'), ('EUR', 'يورو'), ('SAR', 'ريال سعودي')]),
+    FieldDef('openingBalance', 'الرصيد الافتتاحي', FT.number, required: false, initial: 0),
+  ],
+  defaults: {'balance': 0, 'active': true},
+  titleOf: (d) => _s(d, 'name'),
+  subtitleOf: (d) => _join([_s(d, 'bank'), _s(d, 'accountNo')]),
+  trailingOf: (d) => '${money(numOf(d['openingBalance']) + numOf(d['balance']))} ${_s(d, 'currency')}',
+);
+
+final branchDef = EntityDef(
+  collection: 'branches',
+  icon: Icons.account_tree_rounded,
+  title: 'الفروع',
+  singular: 'فرع',
+  fields: const [
+    FieldDef('name', 'اسم الفرع / المحطة', FT.text),
+    FieldDef('code', 'كود الفرع', FT.text, required: false),
+    FieldDef('etaBranchId', 'كود الفرع لدى مصلحة الضرائب (0 للمركز الرئيسي)', FT.text, required: false, initial: '0'),
+    FieldDef('governate', 'المحافظة', FT.text, required: false),
+    FieldDef('regionCity', 'المدينة / المنطقة', FT.text, required: false),
+    FieldDef('street', 'الشارع', FT.text, required: false),
+    FieldDef('buildingNumber', 'رقم المبنى', FT.text, required: false),
+    FieldDef('manager', 'مدير الفرع', FT.text, required: false),
+  ],
+  defaults: {'active': true},
+  titleOf: (d) => _s(d, 'name'),
+  subtitleOf: (d) => _join([_s(d, 'code'), _s(d, 'regionCity'), _s(d, 'manager')]),
+);
+
+/// Optional "paid from bank" field added to cash-out entities (expense, fuel, maintenance, advance).
+const bankPaidField = FieldDef('bankAccount', 'الدفع من حساب بنكي (اتركه فارغاً للدفع من الخزينة)', FT.ref, ref: 'bankAccounts', required: false);

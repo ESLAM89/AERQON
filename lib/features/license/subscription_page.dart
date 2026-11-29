@@ -64,9 +64,9 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
             const SizedBox(height: 8),
             Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             if (expired)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 6),
-                child: Text('بياناتك محفوظة بالكامل وتعود فوراً عند التفعيل.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+                child: Text('بياناتك محفوظة بالكامل وتعود فوراً عند التفعيل.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
               ),
             if (lic.paidUntil != null)
               Padding(padding: const EdgeInsets.only(top: 6), child: Text('ينتهي في ${dateStr(lic.paidUntil!)}')),
@@ -81,12 +81,12 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
               onChanged: lic.has(f.slug) ? null : (v) => setState(() => v! ? _picked.add(f.slug) : _picked.remove(f.slug)),
               secondary: Icon(f.icon, color: AppColors.blue),
               title: Text(f.title, style: const TextStyle(fontWeight: FontWeight.w800)),
-              subtitle: Text(lic.has(f.slug) ? 'مفعّلة' : f.desc, style: TextStyle(fontSize: 12, color: lic.has(f.slug) ? AppColors.success : Colors.black54)),
+              subtitle: Text(lic.has(f.slug) ? 'مفعّلة' : f.desc, style: TextStyle(fontSize: 12, color: lic.has(f.slug) ? AppColors.success : AppColors.muted)),
             ),
           ),
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('كود المحطة (أرسله عند طلب التفعيل)', style: TextStyle(fontSize: 12, color: Colors.black54)),
+            Text('كود المحطة (أرسله عند طلب التفعيل)', style: TextStyle(fontSize: 12, color: AppColors.muted)),
             SelectableText(t.tenantId, textDirection: TextDirection.ltr, style: const TextStyle(fontWeight: FontWeight.w800)),
           ]),
         ),

@@ -143,12 +143,12 @@ class _EntityPageState extends ConsumerState<EntityPage> {
                               if (sub.isNotEmpty)
                                 Padding(
                                     padding: const EdgeInsets.only(top: 2),
-                                    child: Text(sub, style: const TextStyle(fontSize: 12, color: Colors.black54))),
+                                    child: Text(sub, style: TextStyle(fontSize: 12, color: AppColors.muted))),
                             ]),
                           ),
                           if (tr != null)
                             Text(tr, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
-                          if (widget.onTap != null) const Icon(Icons.chevron_left, color: Colors.black26),
+                          if (widget.onTap != null) Icon(Icons.chevron_left, color: AppColors.faint),
                         ]),
                       ),
                     ),
@@ -200,7 +200,7 @@ class _EntityFormState extends ConsumerState<EntityForm> {
           data[f.key] = _sel[f.key] ?? '';
         case FT.ref:
           final id = _sel[f.key];
-          if (id != null) {
+          if (id != null && id.isNotEmpty) {
             final list = ref.read(docsProvider(f.ref!)).valueOrNull ?? const <Doc>[];
             data['${f.key}Id'] = id;
             data['${f.key}Name'] = list.where((x) => x.id == id).map((x) => x.s('name')).firstOrNull ?? '';
@@ -230,7 +230,8 @@ class _EntityFormState extends ConsumerState<EntityForm> {
         return _drop(f, f.options);
       case FT.ref:
         final list = ref.watch(docsProvider(f.ref!)).valueOrNull ?? const <Doc>[];
-        return _drop(f, [for (final d in list) (d.id, d.s('name'))]);
+        if (!f.required && list.isEmpty) return const SizedBox.shrink();
+        return _drop(f, [if (!f.required) ('', '— بدون —'), for (final d in list) (d.id, d.s('name'))]);
       default:
         return appField(_c[f.key]!, f.label,
             number: f.type == FT.number, required: f.required, lines: f.type == FT.multiline ? 3 : 1);

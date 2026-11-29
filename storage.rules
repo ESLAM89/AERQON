@@ -1,0 +1,19 @@
+rules_version = '2';
+// Cloud archive of exported reports and invoices: stations/{tenant}/documents/{month}/{file}
+service firebase.storage {
+  match /b/{bucket}/o {
+    function member(t) {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/stations/$(t)/members/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/stations/$(t)/members/$(request.auth.uid)).data.active == true;
+    }
+    match /stations/{t}/documents/{month}/{file} {
+      allow read: if member(t);
+      // up to 20 MB, uploader stamped in metadata, never overwritten or deleted from the app
+      allow create: if member(t)
+        && request.resource.size < 20 * 1024 * 1024
+        && request.resource.metadata.uploadedBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

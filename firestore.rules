@@ -46,6 +46,11 @@ service cloud.firestore {
     // Keep in sync with StationRole.can() and kModuleFeature in the app.
     function canRead(t, c) {
       return (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques'] && fin(t) && feat(t, 'finance'))
+        || (c in ['bankAccounts', 'bankTx', 'bankStatementLines'] && fin(t) && feat(t, 'banking'))
+        || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
+        || (c == 'invoices' && feat(t, 'einvoice') && roleIn(t, ['reports']))
+        || (c in ['settings', 'branches'] && isMember(t))
+        || (c == 'documents' && roleIn(t, ['manager', 'generalManager', 'accountant', 'reports']))
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodRead(t))
         || (c in ['concreteTests', 'mixDesigns'] && feat(t, 'qc')
@@ -66,6 +71,12 @@ service cloud.firestore {
     function canWrite(t, c) {
       return licensed(t) && (
            (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques'] && fin(t) && feat(t, 'finance'))
+        || (c in ['bankAccounts', 'bankTx', 'bankStatementLines'] && fin(t) && feat(t, 'banking'))
+        || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
+        || (c == 'settings' && fin(t))
+        || (c == 'branches' && owner(t) && feat(t, 'multiBranch'))
+        // any member may archive a file they exported (index entry only; the file is in Storage)
+        || (c == 'documents' && isMember(t) && request.resource.data.createdBy == request.auth.uid)
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodWrite(t))
         || (c in ['concreteTests', 'mixDesigns'] && feat(t, 'qc')
@@ -96,7 +107,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['email', 'displayName', 'requestedRole', 'createdAt', 'lastLoginAt'])
         && (!('requestedRole' in request.resource.data)
             || request.resource.data.requestedRole in ['generalManager', 'manager', 'lab', 'operations',
-               'storekeeper', 'qualityManager', 'accountant', 'fleet', 'reports', 'support']);
+               'storekeeper', 'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution']);
       allow delete: if false;
     }
 
@@ -111,7 +122,7 @@ service cloud.firestore {
         && request.resource.data.status == 'active'
         && request.resource.data.trialDays <= 7
         && request.resource.data.limits.maxTickets <= 50
-        && request.resource.data.features.hasOnly(['finance', 'inventory', 'fleet', 'hr', 'qc', 'intelligence'])
+        && request.resource.data.features.hasOnly(['finance', 'banking', 'einvoice', 'inventory', 'fleet', 'hr', 'qc', 'intelligence', 'multiBranch'])
         && request.resource.data.createdAt == request.time
         && !exists(/databases/$(db)/documents/trials/$(request.auth.uid))
         && getAfter(/databases/$(db)/documents/trials/$(request.auth.uid)).data.stationId == t;
@@ -163,8 +174,11 @@ service cloud.firestore {
     match /stations/{t}/tickets/{id} {
       allow read: if prodRead(t);
       allow create: if prodWrite(t) && request.resource.data.qty is number && request.resource.data.qty > 0;
-      allow update: if prodWrite(t)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow update: if (prodWrite(t)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+        // invoicing links a ticket to its sales invoice
+        || (licensed(t) && fin(t) && feat(t, 'einvoice')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invoiceId']));
       allow delete: if false;
     }
 

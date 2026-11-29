@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
+import '../../core/license/license.dart';
 import '../../core/util/fmt.dart';
 
 /// Shows a dialog with one button per status and returns the chosen status key.
@@ -49,18 +50,30 @@ class ChequesPage extends ConsumerWidget {
             'collected': 'تم التحصيل / الصرف (يُسجَّل في الخزينة)',
             'returned': 'مرتجع',
           }, d.s('status'));
-          if (s == null) return;
+          if (s == null || !context.mounted) return;
           final repo = ref.read(entityRepoProvider);
-          await repo.update('cheques', d.id, {'status': s});
-          if (s == 'collected' && repo.treasuryOn) {
-            final isIn = d.s('kind') == 'in';
-            await repo.addTreasury(
-              isIn: isIn,
-              statement: isIn ? 'تحصيل شيك ${d.s('number')}' : 'صرف شيك ${d.s('number')}',
-              amount: d.n('amount'),
-              person: d.s('party'),
-            );
+          if (s == 'returned') {
+            await repo.update('cheques', d.id, {'status': 'returned'});
+            return;
           }
+          // collected: choose where the money lands (cash treasury or a bank account)
+          final banks = ref.read(licenseProvider).has('banking') ? (ref.read(docsProvider('bankAccounts')).valueOrNull ?? const <Doc>[]) : const <Doc>[];
+          Doc? bank;
+          if (banks.isNotEmpty) {
+            final pick = await showDialog<String>(
+              context: context,
+              builder: (_) => SimpleDialog(
+                title: Text(d.s('kind') == 'in' ? 'إيداع الشيك في' : 'صرف الشيك من'),
+                children: [
+                  SimpleDialogOption(onPressed: () => Navigator.pop(context, ''), child: const Text('الخزينة النقدية')),
+                  for (final b in banks) SimpleDialogOption(onPressed: () => Navigator.pop(context, b.id), child: Text('${b.s('name')} - ${b.s('bank')}')),
+                ],
+              ),
+            );
+            if (pick == null) return;
+            bank = banks.where((b) => b.id == pick).firstOrNull;
+          }
+          await repo.settleCheque(d, bankAccount: bank);
         },
       );
 }

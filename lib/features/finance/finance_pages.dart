@@ -5,6 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
+import '../../core/export/export_service.dart';
+import '../../core/export/export_table.dart';
+import '../../core/license/license.dart';
+import '../../core/tenant/branch_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -29,6 +33,22 @@ class LedgerRow {
   final DateTime date;
   final String label;
   final double debit, credit; // debit increases the balance, credit reduces it
+}
+
+/// Account statement as an export table (running balance included).
+ExportTable ledgerTable(String title, double opening, List<LedgerRow> rows, {String company = ''}) {
+  final sorted = [...rows]..sort((a, b) => a.date.compareTo(b.date));
+  var run = opening;
+  return ExportTable(
+    title: title,
+    company: company,
+    subtitle: 'رصيد افتتاحي: ${money(opening)}',
+    columns: const [ExportColumn('التاريخ'), ExportColumn('البيان'), ExportColumn('مدين', numeric: true), ExportColumn('دائن', numeric: true), ExportColumn('الرصيد', numeric: true)],
+    rows: [
+      for (final r in sorted) [r.date, r.label, r.debit == 0 ? null : r.debit, r.credit == 0 ? null : r.credit, run += r.debit - r.credit],
+    ],
+    totals: ['', 'الإجمالي', sorted.fold<double>(0, (a, r) => a + r.debit), sorted.fold<double>(0, (a, r) => a + r.credit), run],
+  );
 }
 
 class _Sum extends StatelessWidget {
@@ -69,7 +89,7 @@ class _Ledger extends StatelessWidget {
           trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(r.debit > 0 ? '+ ${money(r.debit)}' : '- ${money(r.credit)}',
                 style: TextStyle(fontWeight: FontWeight.w800, color: r.debit > 0 ? AppColors.warning : AppColors.success)),
-            Text('الرصيد ${money(run)}', style: const TextStyle(fontSize: 11, color: Colors.black54)),
+            Text('الرصيد ${money(run)}', style: TextStyle(fontSize: 11, color: AppColors.muted)),
           ]),
         ),
       ));
@@ -91,7 +111,10 @@ class CustomerDetailPage extends ConsumerWidget {
     final c = ref.watch(docProvider(('customers', id))).valueOrNull;
     final tickets = ref.watch(docsWhereProvider(('tickets', 'customerId', id))).valueOrNull ?? const <Doc>[];
     final pays = ref.watch(docsWhereProvider(('customerPayments', 'customerId', id))).valueOrNull ?? const <Doc>[];
-    if (c == null) return const NavyScaffold(title: 'العميل', child: Center(child: CircularProgressIndicator()));
+    final invs = ref.watch(licenseProvider).has('einvoice')
+        ? (ref.watch(docsWhereProvider(('invoices', 'customerId', id))).valueOrNull ?? const <Doc>[])
+        : const <Doc>[];
+    if (c == null) return NavyScaffold(title: 'العميل', child: const Center(child: CircularProgressIndicator()));
     final rows = [
       for (final t in tickets)
         LedgerRow(t.d('createdAt') ?? DateTime.now(),
@@ -99,13 +122,20 @@ class CustomerDetailPage extends ConsumerWidget {
       for (final p in pays)
         LedgerRow(p.d('date') ?? DateTime.now(),
             'دفعة ${_methodAr(p.s('method'))}${p.s('notes').isEmpty ? '' : ' - ${p.s('notes')}'}', 0, p.n('amount')),
+      // issued invoices: only the part not already billed through tickets (taxes, manual lines)
+      for (final i in invs)
+        if (i.s('status') == 'issued' && i.n('receivableDelta') != 0)
+          LedgerRow(i.d('date') ?? DateTime.now(), '${i.s('documentType') == 'C' ? 'إشعار دائن' : 'فاتورة'} ${i.s('number')} (ضرائب وبنود إضافية)',
+              i.n('receivableDelta') > 0 ? i.n('receivableDelta') : 0, i.n('receivableDelta') < 0 ? -i.n('receivableDelta') : 0),
     ];
     final sales = rows.fold<double>(0, (a, r) => a + r.debit);
     final paid = rows.fold<double>(0, (a, r) => a + r.credit);
     final opening = c.n('openingBalance');
     final qty = tickets.fold<double>(0, (a, t) => a + t.n('qty'));
+    final company = ref.watch(companyProvider)?.s('legalName') ?? '';
     return NavyScaffold(
       title: c.s('name'),
+      actions: [ExportButton(category: 'كشوف حساب', table: () => ledgerTable('كشف حساب ${c.s('name')}', opening, rows, company: company))],
       bottom: PFilledButton(
         onPressed: () => showSheet(context, _PaymentSheet(customer: true, partyId: id, partyName: c.s('name'))),
         child: const Text('+ تسجيل دفعة'),
@@ -137,18 +167,23 @@ class _PaymentSheet extends ConsumerStatefulWidget {
 class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
   final _amount = TextEditingController();
   final _notes = TextEditingController();
+  final _ref = TextEditingController();
   String _method = 'cash';
+  String? _bank;
   DateTime _date = DateTime.now();
 
   @override
   void dispose() {
     _amount.dispose();
     _notes.dispose();
+    _ref.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => SheetForm(
+  Widget build(BuildContext context) {
+    final banks = ref.watch(licenseProvider).has('banking') ? (ref.watch(docsProvider('bankAccounts')).valueOrNull ?? const <Doc>[]) : const <Doc>[];
+    return SheetForm(
         title: widget.customer ? 'دفعة من ${widget.partyName}' : 'سداد إلى ${widget.partyName}',
         onSave: () => ref.read(entityRepoProvider).addPayment(
               customer: widget.customer,
@@ -158,6 +193,8 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
               method: _method,
               date: _date,
               notes: _notes.text.trim(),
+              reference: _ref.text.trim(),
+              bankAccount: _method == 'transfer' ? banks.where((b) => b.id == _bank).firstOrNull : null,
             ),
         children: [
           appField(_amount, 'المبلغ', number: true),
@@ -170,15 +207,35 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
               onChanged: (v) => setState(() => _method = v ?? _method),
             ),
           ),
+          if (_method == 'transfer' && banks.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: DropdownButtonFormField<String>(
+                initialValue: _bank,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'الحساب البنكي', prefixIcon: Icon(Icons.account_balance_rounded)),
+                items: [for (final b in banks) DropdownMenuItem(value: b.id, child: Text('${b.s('name')} - ${b.s('bank')}'))],
+                onChanged: (v) => setState(() => _bank = v),
+                validator: (v) => v == null ? 'اختر الحساب البنكي' : null,
+              ),
+            ),
+          if (_method != 'cash') appField(_ref, _method == 'cheque' ? 'رقم الشيك' : 'رقم التحويل / المرجع', required: false),
           DateField(label: 'التاريخ', onChanged: (d) => _date = d),
-          appField(_notes, _method == 'cheque' ? 'رقم الشيك وتاريخ الاستحقاق' : 'ملاحظات', required: false),
-          if (_method == 'cash')
-            const Padding(
-                padding: EdgeInsets.only(bottom: 10),
-                child: Text('الدفع النقدي يُسجّل تلقائياً في الخزينة اليومية.',
-                    style: TextStyle(fontSize: 12, color: Colors.black54))),
+          appField(_notes, _method == 'cheque' ? 'البنك وتاريخ الاستحقاق' : 'ملاحظات', required: false),
+          Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                  switch (_method) {
+                    'cash' => 'الدفع النقدي يُسجّل تلقائياً في الخزينة.',
+                    'transfer' => banks.isEmpty
+                        ? 'أضف حساباً بنكياً من (البنوك) ليُسجَّل التحويل في رصيده.'
+                        : 'يُسجَّل التحويل في حركات الحساب البنكي ويظهر في التسوية.',
+                    _ => 'سجّل الشيك من (الشيكات) ليتم تحصيله لاحقاً في الخزينة أو البنك.',
+                  },
+                  style: TextStyle(fontSize: 12, color: AppColors.muted))),
         ],
       );
+  }
 }
 
 // ---------------- Supplier ----------------
@@ -190,19 +247,22 @@ class SupplierDetailPage extends ConsumerWidget {
     final s = ref.watch(docProvider(('suppliers', id))).valueOrNull;
     final buys = ref.watch(docsWhereProvider(('purchases', 'supplierId', id))).valueOrNull ?? const <Doc>[];
     final pays = ref.watch(docsWhereProvider(('supplierPayments', 'supplierId', id))).valueOrNull ?? const <Doc>[];
-    if (s == null) return const NavyScaffold(title: 'المورد', child: Center(child: CircularProgressIndicator()));
+    if (s == null) return NavyScaffold(title: 'المورد', child: const Center(child: CircularProgressIndicator()));
     final rows = [
       for (final b in buys)
         LedgerRow(b.d('date') ?? DateTime.now(),
-            '${b.s('materialName')} - ${money(b.n('qty'))} ${b.s('unit')} × ${money(b.n('unitPrice'))}', b.n('total'), 0),
+            '${b.s('materialName')} - ${money(b.n('qty'))} ${b.s('unit')} × ${money(b.n('unitPrice'))}${b.n('vat') > 0 ? ' + ض.ق.م ${money(b.n('vat'))}' : ''}',
+            b.n('total'), 0),
       for (final p in pays)
         LedgerRow(p.d('date') ?? DateTime.now(), 'سداد ${_methodAr(p.s('method'))}', 0, p.n('amount')),
     ];
     final total = rows.fold<double>(0, (a, r) => a + r.debit);
     final paid = rows.fold<double>(0, (a, r) => a + r.credit);
     final opening = s.n('openingBalance');
+    final company = ref.watch(companyProvider)?.s('legalName') ?? '';
     return NavyScaffold(
       title: s.s('name'),
+      actions: [ExportButton(category: 'كشوف حساب', table: () => ledgerTable('كشف حساب المورد ${s.s('name')}', opening, rows, company: company))],
       bottom: Row(children: [
         Expanded(
             child: PFilledButton(
@@ -238,20 +298,24 @@ class _PurchaseSheet extends ConsumerStatefulWidget {
 class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
   final _qty = TextEditingController();
   final _price = TextEditingController();
+  final _invNo = TextEditingController();
   String? _mat;
+  double _vat = 14;
   DateTime _date = DateTime.now();
 
   @override
   void dispose() {
     _qty.dispose();
     _price.dispose();
+    _invNo.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final mats = ref.watch(docsProvider('materials')).valueOrNull ?? const <Doc>[];
-    final total = (parseNum(_qty.text) ?? 0) * (parseNum(_price.text) ?? 0);
+    final net = (parseNum(_qty.text) ?? 0) * (parseNum(_price.text) ?? 0);
+    final total = net * (1 + _vat / 100);
     return SheetForm(
       title: 'توريد من ${widget.supplier.s('name')}',
       onSave: () => ref.read(entityRepoProvider).addPurchase(
@@ -260,6 +324,8 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
             qty: parseNum(_qty.text)!,
             unitPrice: parseNum(_price.text)!,
             date: _date,
+            vatRate: _vat,
+            supplierInvoiceNo: _invNo.text.trim(),
           ),
       children: [
         Padding(
@@ -275,10 +341,19 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
         ),
         Focus(onFocusChange: (_) => setState(() {}), child: appField(_qty, 'الكمية', number: true)),
         Focus(onFocusChange: (_) => setState(() {}), child: appField(_price, 'سعر الوحدة', number: true)),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: SegmentedButton<double>(
+            segments: const [ButtonSegment(value: 14, label: Text('ض.ق.م 14%')), ButtonSegment(value: 0, label: Text('بدون ضريبة'))],
+            selected: {_vat},
+            onSelectionChanged: (v) => setState(() => _vat = v.first),
+          ),
+        ),
+        appField(_invNo, 'رقم فاتورة المورد (للإقرار الضريبي)', required: false),
         DateField(label: 'التاريخ', onChanged: (d) => _date = d),
         Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Text('الإجمالي: ${money(total)} ج.م - يُضاف تلقائياً لرصيد المخزن',
+            child: Text('الإجمالي شامل الضريبة: ${money(total)} ج.م - الكمية تُضاف لرصيد المخزن',
                 style: const TextStyle(fontWeight: FontWeight.w700))),
       ],
     );
@@ -297,8 +372,12 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final bal = ref.watch(docProvider(('meta', 'treasury'))).valueOrNull?.n('balance') ?? 0;
     final all = ref.watch(docsProvider('treasury')).valueOrNull ?? const <Doc>[];
+    final branch = ref.watch(selectedBranchProvider);
+    // Company balance is kept in meta/treasury; a branch view shows the net of that branch's movements.
+    final bal = branch == null
+        ? (ref.watch(docProvider(('meta', 'treasury'))).valueOrNull?.n('balance') ?? 0)
+        : all.fold<double>(0, (a, e) => a + (e.s('type') == 'in' ? e.n('amount') : -e.n('amount')));
     // "remaining" after each entry, derived from the current balance (newest first)
     final after = <String, double>{};
     var run = bal;
@@ -309,17 +388,33 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
     final today = all.where((e) => dayKey(e.d('date') ?? DateTime(2000)) == dayKey(_day)).toList();
     final inn = today.where((e) => e.s('type') == 'in').fold<double>(0, (a, e) => a + e.n('amount'));
     final out = today.where((e) => e.s('type') == 'out').fold<double>(0, (a, e) => a + e.n('amount'));
+    final company = ref.watch(companyProvider)?.s('legalName') ?? '';
+    ExportTable table() => ExportTable(
+          title: 'حركة الخزينة ${dateStr(_day)}',
+          company: company,
+          subtitle: branch == null ? 'كل الفروع' : 'فرع ${branch.name}',
+          columns: const [
+            ExportColumn('التاريخ'), ExportColumn('البيان'), ExportColumn('الطرف'), ExportColumn('وارد', numeric: true),
+            ExportColumn('منصرف', numeric: true), ExportColumn('الرصيد بعد الحركة', numeric: true), ExportColumn('ملاحظات'),
+          ],
+          rows: [
+            for (final e in today)
+              [e.d('date'), e.s('statement'), e.s('person'), e.s('type') == 'in' ? e.n('amount') : null, e.s('type') == 'out' ? e.n('amount') : null, after[e.id], e.s('notes')],
+          ],
+          totals: ['', 'الإجمالي', '', inn, out, null, ''],
+        );
     return NavyScaffold(
       title: 'الخزينة اليومية',
       scroll: false,
+      actions: [ExportButton(category: 'الخزينة', table: table)],
       bottom: PFilledButton(onPressed: () => showSheet(context, const _TreasurySheet()), child: const Text('+ حركة جديدة')),
       child: ListView(children: [
         Panel(
           accent: AppColors.gold,
           child: Column(children: [
-            const Text('رصيد الخزينة الحالي', style: TextStyle(fontWeight: FontWeight.w700)),
+            Text(branch == null ? 'رصيد الخزينة الحالي' : 'صافي حركة خزينة فرع ${branch.name}', style: const TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
-            Text('${money(bal)} ج.م', style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.navy)),
+            Text('${money(bal)} ج.م', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: AppColors.blue)),
           ]),
         ),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -358,7 +453,7 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
                 trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text('${today[i].s('type') == 'in' ? '+' : '-'} ${money(today[i].n('amount'))}',
                       style: TextStyle(fontWeight: FontWeight.w800, color: today[i].s('type') == 'in' ? AppColors.success : AppColors.danger)),
-                  Text('الباقي ${money(after[today[i].id] ?? 0)}', style: const TextStyle(fontSize: 11, color: Colors.black54)),
+                  Text('الباقي ${money(after[today[i].id] ?? 0)}', style: TextStyle(fontSize: 11, color: AppColors.muted)),
                 ]),
               ),
             ),

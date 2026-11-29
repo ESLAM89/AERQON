@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
+import '../../core/export/export_service.dart';
+import '../../core/export/export_table.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -84,7 +86,7 @@ class EquipmentDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final eq = ref.watch(docProvider(('equipment', id))).valueOrNull;
-    if (eq == null) return const NavyScaffold(title: 'المعدة', child: Center(child: CircularProgressIndicator()));
+    if (eq == null) return NavyScaffold(title: 'المعدة', child: const Center(child: CircularProgressIndicator()));
     final now = DateTime.now();
     final trips = (ref.watch(docsWhereProvider(('tickets', 'truckNo', eq.s('code')))).valueOrNull ?? const <Doc>[])
         .where((t) => sameMonth(t.d('createdAt'), now))
@@ -97,6 +99,21 @@ class EquipmentDetailPage extends ConsumerWidget {
     final driverId = eq.s('driverId');
     return NavyScaffold(
       title: eq.s('name'),
+      actions: [
+        ExportButton(
+          category: 'الأسطول',
+          table: () => ExportTable(
+            title: 'مصروفات ${eq.s('name')} (${eq.s('code')})',
+            company: ref.read(companyProvider)?.s('legalName') ?? '',
+            columns: const [ExportColumn('النوع'), ExportColumn('التاريخ'), ExportColumn('البيان'), ExportColumn('لترات', numeric: true), ExportColumn('المبلغ', numeric: true)],
+            rows: [
+              for (final f in fuel) ['وقود', f.d('date'), '', f.n('liters'), f.n('amount')],
+              for (final m in maint) ['صيانة', m.d('date'), m.s('description'), null, m.n('amount')],
+            ],
+            totals: ['الإجمالي', null, null, fuel.fold<double>(0, (a, f) => a + f.n('liters')), [...fuel, ...maint].fold<double>(0, (a, e) => a + e.n('amount'))],
+          ),
+        ),
+      ],
       bottom: Row(children: [
         Expanded(child: PFilledButton(onPressed: () => showSheet(context, EntityForm(fuelDef)), child: const Text('+ وقود'))),
         const SizedBox(width: 10),
@@ -154,7 +171,7 @@ class _Mini extends StatelessWidget {
           child: Column(children: [
             Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
-            Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.navy)),
+            Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.blue)),
           ]),
         ),
       );

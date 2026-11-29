@@ -59,7 +59,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
           children: [
             Text('إنشاء حساب جديد', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
             const SizedBox(height: 6),
-            const Text('أدخل بياناتك وسيراجعها مدير المحطة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+            Text('أدخل بياناتك وسيراجعها مدير المحطة', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 20),
             TextFormField(
               controller: _name,
@@ -108,9 +108,9 @@ class _SignupPageState extends ConsumerState<SignupPage> {
               items: [for (final r in StationRole.picker) DropdownMenuItem(value: r, child: Text(r.labelAr))],
               onChanged: (r) => setState(() => _role = r ?? _role),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.only(top: 6),
-              child: Text('الوظيفة طلب فقط، ويفعّلها مدير المحطة بعد الموافقة.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+              child: Text('الوظيفة طلب فقط، ويفعّلها مدير المحطة بعد الموافقة.', style: TextStyle(fontSize: 12, color: AppColors.muted)),
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),

@@ -41,17 +41,23 @@ class ExportTable {
   /// File name without extension, safe for every OS (Arabic letters are kept).
   String get fileStem {
     final clean = title.replaceAll(RegExp(r'[\\/:*?"<>|\s]+'), '_');
-    return '${clean}_${DateFormat('yyyyMMdd_HHmm', 'en').format(DateTime.now())}';
+    final n = DateTime.now();
+    return '${clean}_${_ymd(n, '')}_${_two(n.hour)}${_two(n.minute)}';
   }
 }
 
-final _num = NumberFormat('#,##0.##', 'en');
-final _date = DateFormat('yyyy/MM/dd', 'en');
+final _num = NumberFormat('#,##0.##', 'en_US');
+String _two(int v) => v.toString().padLeft(2, '0');
+String _ymd(DateTime d, [String sep = '/']) => '${d.year}$sep${_two(d.month)}$sep${_two(d.day)}';
+String _stampNow() {
+  final n = DateTime.now();
+  return '${_ymd(n)} ${_two(n.hour)}:${_two(n.minute)}';
+}
 
 String cellText(Object? v) {
   if (v == null) return '';
   if (v is num) return _num.format(v);
-  if (v is DateTime) return _date.format(v);
+  if (v is DateTime) return _ymd(v);
   return '$v';
 }
 
@@ -184,7 +190,7 @@ Future<Uint8List> toPdf(ExportTable t, {required ByteData regular, required Byte
       pw.SizedBox(height: 4),
     ]),
     footer: (ctx) => pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
-      pw.Text('تاريخ الإصدار ${DateFormat('yyyy/MM/dd HH:mm', 'en').format(DateTime.now())}',
+      pw.Text('تاريخ الإصدار ${_stampNow()}',
           style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
       pw.Text('صفحة ${ctx.pageNumber} من ${ctx.pagesCount}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
     ]),
@@ -207,4 +213,25 @@ Future<Uint8List> toPdf(ExportTable t, {required ByteData regular, required Byte
     ],
   ));
   return doc.save();
+}
+
+/// First sheet of an .xlsx file as rows of text (dates as yyyy-MM-dd), for statement import.
+List<List<String>> excelRows(List<int> bytes) {
+  final book = xl.Excel.decodeBytes(bytes);
+  if (book.tables.isEmpty) return const [];
+  final sheet = book.tables.values.first;
+  String text(xl.Data? d) {
+    final v = d?.value;
+    return switch (v) {
+      null => '',
+      xl.TextCellValue() => v.value.toString(),
+      xl.IntCellValue() => '${v.value}',
+      xl.DoubleCellValue() => '${v.value}',
+      xl.DateCellValue() => _ymd(DateTime(v.year, v.month, v.day), '-'),
+      xl.DateTimeCellValue() => _ymd(DateTime(v.year, v.month, v.day), '-'),
+      _ => v.toString(),
+    };
+  }
+
+  return [for (final r in sheet.rows) [for (final c in r) text(c)]];
 }

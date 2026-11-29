@@ -54,7 +54,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('تسجيل الدخول', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
             const SizedBox(height: 6),
-            const Text('أهلاً بعودتك، سجّل دخولك للمتابعة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
+            Text('أهلاً بعودتك، سجّل دخولك للمتابعة', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 22),
             TextFormField(
               controller: _email,
