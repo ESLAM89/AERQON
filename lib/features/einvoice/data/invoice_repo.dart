@@ -184,6 +184,44 @@ class InvoiceRepo {
     });
   }
 
+  /// Cancels a document in ETA through the gateway, then reverses it in the books.
+  Future<void> cancelAtEta(Doc inv, Doc company, String reason) async {
+    final gateway = company.s('etaGatewayUrl').trim();
+    final uuid = '${(inv.data['eta'] as Map?)?['uuid'] ?? ''}';
+    if (gateway.isEmpty || uuid.isEmpty) throw 'المستند لم يُرسل للمنظومة';
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    final res = await http.post(
+      Uri.parse('${gateway.replaceAll(RegExp(r'/+$'), '')}/documents/${Uri.encodeComponent(uuid)}/cancel'),
+      headers: {'Content-Type': 'application/json', if (token != null) 'Authorization': 'Bearer $token'},
+      body: jsonEncode({'tenantId': base.tenantId, 'reason': reason}),
+    );
+    if (res.statusCode >= 300) {
+      final body = res.body.isEmpty ? const {} : jsonDecode(res.body) as Map;
+      throw 'رفضت المنظومة الإلغاء: ${body['error'] ?? res.statusCode}';
+    }
+    final b = _db.batch();
+    b.update(_inv.doc(inv.id), {
+      'eta.status': 'cancelled',
+      'eta.cancelReason': reason,
+      'status': 'cancelled',
+      'cancelledAt': FieldValue.serverTimestamp(),
+    });
+    if (inv.s('status') == 'issued') {
+      b.update(base.col('customers').doc(inv.s('customerId')), {'totalSales': FieldValue.increment(-inv.n('receivableDelta'))});
+      for (final t in (inv.data['ticketIds'] as List? ?? const [])) {
+        b.update(base.col('tickets').doc('$t'), {'invoiceId': FieldValue.delete()});
+      }
+    }
+    await softWait(b.commit());
+  }
+
+  /// Gateway /health: certificate, environment and companies it serves.
+  static Future<Map<String, dynamic>> gatewayHealth(String gateway) async {
+    final res = await http.get(Uri.parse('${gateway.trim().replaceAll(RegExp(r'/+$'), '')}/health')).timeout(const Duration(seconds: 15));
+    if (res.statusCode >= 300) throw 'البوابة ردت بالخطأ ${res.statusCode}';
+    return (jsonDecode(res.body) as Map).cast<String, dynamic>();
+  }
+
   /// Asks the gateway for the latest ETA status of a submitted document.
   Future<String> refresh(Doc inv, Doc company) async {
     final gateway = company.s('etaGatewayUrl').trim();

@@ -585,6 +585,11 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
                 await _run(() => ExportService.share(repo.etaJsonFile(inv, company, branch: _branchDoc(inv))), 'تم تصدير ملف ETA');
               case 'credit':
                 context.push('/invoices/new?credit=${inv.id}');
+              case 'etaCancel':
+                final reason = await _askReason(context);
+                if (reason != null && company != null) {
+                  await _run(() => repo.cancelAtEta(inv, company, reason), 'تم إلغاء المستند في المنظومة وعكسه من حساب العميل');
+                }
             }
           },
           itemBuilder: (_) => [
@@ -592,6 +597,7 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
             const PopupMenuItem(value: 'cloud', child: Text('حفظ PDF في سحابة الشركة')),
             const PopupMenuItem(value: 'json', child: Text('تصدير JSON لأداة التوقيع (ETA)')),
             if (status == 'issued' && inv.s('documentType') == 'I') const PopupMenuItem(value: 'credit', child: Text('إصدار إشعار دائن')),
+            if (etaSt == 'valid' || etaSt == 'submitted') const PopupMenuItem(value: 'etaCancel', child: Text('إلغاء من منظومة الضرائب')),
           ],
         ),
       ],
@@ -667,4 +673,28 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
       ]),
     );
   }
+}
+
+Future<String?> _askReason(BuildContext context) {
+  final c = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: const Text('إلغاء المستند من المنظومة'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('يسمح بالإلغاء خلال المدة التي تحددها المصلحة بعد قبول المستند. بعدها أصدر إشعار دائن.',
+            style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        const SizedBox(height: 10),
+        TextField(controller: c, autofocus: true, decoration: const InputDecoration(labelText: 'سبب الإلغاء')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('رجوع')),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.danger, minimumSize: const Size(110, 44)),
+          onPressed: () => c.text.trim().length >= 3 ? Navigator.pop(context, c.text.trim()) : null,
+          child: const Text('إلغاء المستند'),
+        ),
+      ],
+    ),
+  );
 }

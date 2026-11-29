@@ -1,0 +1,120 @@
+{
+  "hash": "b237cbfea8f141ba4b8c91ee924c472d61dde2f811a3055a6341f41474bd39bb",
+  "serialized": "\"ISSUER\"\"ADDRESS\"\"BRANCHID\"\"0\"\"COUNTRY\"\"EG\"\"GOVERNATE\"\"Cairo\"\"REGIONCITY\"\"Nasr City\"\"STREET\"\"Abbas El Akkad\"\"BUILDINGNUMBER\"\"10\"\"TYPE\"\"B\"\"ID\"\"123456789\"\"NAME\"\"شركة الخرسانة\"\"RECEIVER\"\"ADDRESS\"\"COUNTRY\"\"EG\"\"GOVERNATE\"\"Giza\"\"REGIONCITY\"\"Dokki\"\"STREET\"\"Tahrir\"\"BUILDINGNUMBER\"\"5\"\"TYPE\"\"B\"\"ID\"\"987654321\"\"NAME\"\"مقاولات النيل\"\"DOCUMENTTYPE\"\"I\"\"DOCUMENTTYPEVERSION\"\"1.0\"\"DATETIMEISSUED\"\"2026-11-29T08:05:09Z\"\"TAXPAYERACTIVITYCODE\"\"2395\"\"INTERNALID\"\"INV-1\"\"INVOICELINES\"\"INVOICELINES\"\"DESCRIPTION\"\"خرسانة C30\"\"ITEMTYPE\"\"EGS\"\"ITEMCODE\"\"EG-123456789-C30\"\"UNITTYPE\"\"MTQ\"\"QUANTITY\"\"10\"\"INTERNALCODE\"\"\"\"SALESTOTAL\"\"10000\"\"TOTAL\"\"11300\"\"VALUEDIFFERENCE\"\"0\"\"TOTALTAXABLEFEES\"\"0\"\"NETTOTAL\"\"10000\"\"ITEMSDISCOUNT\"\"0\"\"UNITVALUE\"\"CURRENCYSOLD\"\"EGP\"\"AMOUNTEGP\"\"1000\"\"DISCOUNT\"\"RATE\"\"0\"\"AMOUNT\"\"0\"\"TAXABLEITEMS\"\"TAXABLEITEMS\"\"TAXTYPE\"\"T1\"\"AMOUNT\"\"1400\"\"SUBTYPE\"\"V009\"\"RATE\"\"14\"\"TAXABLEITEMS\"\"TAXTYPE\"\"T4\"\"AMOUNT\"\"100\"\"SUBTYPE\"\"W002\"\"RATE\"\"1\"\"INVOICELINES\"\"DESCRIPTION\"\"نقل\"\"ITEMTYPE\"\"EGS\"\"ITEMCODE\"\"EG-123456789-T\"\"UNITTYPE\"\"MTQ\"\"QUANTITY\"\"1\"\"INTERNALCODE\"\"\"\"SALESTOTAL\"\"500\"\"TOTAL\"\"513\"\"VALUEDIFFERENCE\"\"0\"\"TOTALTAXABLEFEES\"\"0\"\"NETTOTAL\"\"450\"\"ITEMSDISCOUNT\"\"0\"\"UNITVALUE\"\"CURRENCYSOLD\"\"EGP\"\"AMOUNTEGP\"\"500\"\"DISCOUNT\"\"RATE\"\"10\"\"AMOUNT\"\"50\"\"TAXABLEITEMS\"\"TAXABLEITEMS\"\"TAXTYPE\"\"T1\"\"AMOUNT\"\"63\"\"SUBTYPE\"\"V009\"\"RATE\"\"14\"\"TOTALDISCOUNTAMOUNT\"\"50\"\"TOTALSALESAMOUNT\"\"10500\"\"NETAMOUNT\"\"10450\"\"TAXTOTALS\"\"TAXTOTALS\"\"TAXTYPE\"\"T1\"\"AMOUNT\"\"1463\"\"TAXTOTALS\"\"TAXTYPE\"\"T4\"\"AMOUNT\"\"100\"\"TOTALAMOUNT\"\"11800\"\"EXTRADISCOUNTAMOUNT\"\"13\"\"TOTALITEMSDISCOUNTAMOUNT\"\"0\"",
+  "document": {
+    "issuer": {
+      "address": {
+        "branchID": "0",
+        "country": "EG",
+        "governate": "Cairo",
+        "regionCity": "Nasr City",
+        "street": "Abbas El Akkad",
+        "buildingNumber": "10"
+      },
+      "type": "B",
+      "id": "123456789",
+      "name": "شركة الخرسانة"
+    },
+    "receiver": {
+      "address": {
+        "country": "EG",
+        "governate": "Giza",
+        "regionCity": "Dokki",
+        "street": "Tahrir",
+        "buildingNumber": "5"
+      },
+      "type": "B",
+      "id": "987654321",
+      "name": "مقاولات النيل"
+    },
+    "documentType": "I",
+    "documentTypeVersion": "1.0",
+    "dateTimeIssued": "2026-11-29T08:05:09Z",
+    "taxpayerActivityCode": "2395",
+    "internalID": "INV-1",
+    "invoiceLines": [
+      {
+        "description": "خرسانة C30",
+        "itemType": "EGS",
+        "itemCode": "EG-123456789-C30",
+        "unitType": "MTQ",
+        "quantity": 10,
+        "internalCode": "",
+        "salesTotal": 10000,
+        "total": 11300,
+        "valueDifference": 0,
+        "totalTaxableFees": 0,
+        "netTotal": 10000,
+        "itemsDiscount": 0,
+        "unitValue": {
+          "currencySold": "EGP",
+          "amountEGP": 1000
+        },
+        "discount": {
+          "rate": 0,
+          "amount": 0
+        },
+        "taxableItems": [
+          {
+            "taxType": "T1",
+            "amount": 1400,
+            "subType": "V009",
+            "rate": 14
+          },
+          {
+            "taxType": "T4",
+            "amount": 100,
+            "subType": "W002",
+            "rate": 1
+          }
+        ]
+      },
+      {
+        "description": "نقل",
+        "itemType": "EGS",
+        "itemCode": "EG-123456789-T",
+        "unitType": "MTQ",
+        "quantity": 1,
+        "internalCode": "",
+        "salesTotal": 500,
+        "total": 513,
+        "valueDifference": 0,
+        "totalTaxableFees": 0,
+        "netTotal": 450,
+        "itemsDiscount": 0,
+        "unitValue": {
+          "currencySold": "EGP",
+          "amountEGP": 500
+        },
+        "discount": {
+          "rate": 10,
+          "amount": 50
+        },
+        "taxableItems": [
+          {
+            "taxType": "T1",
+            "amount": 63,
+            "subType": "V009",
+            "rate": 14
+          }
+        ]
+      }
+    ],
+    "totalDiscountAmount": 50,
+    "totalSalesAmount": 10500,
+    "netAmount": 10450,
+    "taxTotals": [
+      {
+        "taxType": "T1",
+        "amount": 1463
+      },
+      {
+        "taxType": "T4",
+        "amount": 100
+      }
+    ],
+    "totalAmount": 11800,
+    "extraDiscountAmount": 13,
+    "totalItemsDiscountAmount": 0
+  }
+}

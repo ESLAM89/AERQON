@@ -169,6 +169,15 @@ const kPersonIdThreshold = 50000.0;
 
 // ------------------------------------------------------------------ ETA document
 
+/// Whole doubles become ints (14.0 -> 14) so the JSON text and the canonical serialization are
+/// identical in Dart and in the signing gateway (JavaScript prints 14.0 as "14").
+Object? etaNormalize(Object? v) {
+  if (v is double && v.isFinite && v == v.truncateToDouble() && v.abs() < 1e15) return v.toInt();
+  if (v is Map) return {for (final e in v.entries) '${e.key}': etaNormalize(e.value)};
+  if (v is List) return [for (final x in v) etaNormalize(x)];
+  return v;
+}
+
 /// documentType: I invoice, C credit note, D debit note.
 Map<String, dynamic> buildEtaDocument({
   required EtaParty issuer,
@@ -186,7 +195,7 @@ Map<String, dynamic> buildEtaDocument({
   final issued = issuedAt.toUtc();
   String two(int v) => v.toString().padLeft(2, '0');
   final stamp = '${issued.year}-${two(issued.month)}-${two(issued.day)}T${two(issued.hour)}:${two(issued.minute)}:${two(issued.second)}Z';
-  return {
+  return etaNormalize(<String, dynamic>{
     'issuer': issuer.toEta(issuer: true),
     'receiver': receiver.toEta(),
     'documentType': documentType.toUpperCase(),
@@ -224,7 +233,7 @@ Map<String, dynamic> buildEtaDocument({
     'totalAmount': t.totalAmount,
     'extraDiscountAmount': extraDiscount,
     'totalItemsDiscountAmount': 0,
-  };
+  }) as Map<String, dynamic>;
 }
 
 /// Arabic list of problems that would make ETA reject the document. Empty = ready to submit.

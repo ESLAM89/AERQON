@@ -82,6 +82,16 @@ Future<void> main() async {
   check('hash is 64 hex', RegExp(r'^[0-9a-f]{64}$').hasMatch(etaHash(doc)));
   check('hash is stable', etaHash(doc) == etaHash(jsonDecode(jsonEncode(doc)) as Map<String, dynamic>));
   check('public url', etaPublicUrl('U', 'L').endsWith('/print/documents/U/share/L'));
+  check('whole numbers normalized to ints', (doc['taxTotals'] as List).every((t) => (t as Map)['amount'] is int || (t['amount'] as num) % 1 != 0));
+  // Shared fixture with the Node signing gateway: both sides must produce the same canonical hash.
+  final fixture = File('gateway/test/fixtures/eta_document.json');
+  if (Platform.environment['WRITE_ETA_FIXTURE'] == '1') {
+    fixture.writeAsStringSync(const JsonEncoder.withIndent('  ').convert({'hash': etaHash(doc), 'serialized': etaSerialize(doc), 'document': doc}));
+  }
+  if (fixture.existsSync()) {
+    final fx = jsonDecode(fixture.readAsStringSync()) as Map;
+    check('gateway fixture hash matches Dart', fx['hash'] == etaHash((fx['document'] as Map).cast<String, dynamic>()));
+  }
 
   // VAT return
   final s = vatSummary([

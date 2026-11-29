@@ -9,6 +9,8 @@ import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/data/write_util.dart';
 import '../../core/export/branding_provider.dart';
+import '../auth/data/auth_repository.dart';
+import '../einvoice/data/invoice_repo.dart';
 import '../../core/license/license.dart';
 import '../../core/tenant/branch_scope.dart';
 import '../../core/theme/app_colors.dart';
@@ -93,6 +95,39 @@ class _CompanyPageState extends ConsumerState<CompanyPage> {
     }
   }
 
+  Future<void> _testGateway(BuildContext context) async {
+    final url = _c['etaGatewayUrl']!.text.trim();
+    if (url.isEmpty) return;
+    String title, body;
+    try {
+      final h = await InvoiceRepo.gatewayHealth(url);
+      final cert = (h['certificate'] as Map?) ?? const {};
+      final tenant = ref.read(selectedTenantProvider)?.tenantId ?? '';
+      final tenants = (h['tenants'] as List? ?? const []).map((e) => '$e').toList();
+      final envOk = h['environment'] == _env;
+      title = h['ok'] == true && envOk && tenants.contains(tenant) ? 'البوابة تعمل' : 'البوابة تعمل لكن تحتاج ضبط';
+      body = [
+        'الشهادة: ${'${cert['subject'] ?? ''}'.replaceAll('\n', '، ')}',
+        'صالحة حتى: ${cert['validTo'] ?? '-'}${cert['expired'] == true ? ' (منتهية!)' : ''}',
+        'نوع التوقيع: ${h['signer'] == 'pkcs11' ? 'توكن USB' : 'ملف مفتاح (للتجربة)'}',
+        'البيئة: ${h['environment'] == 'prod' ? 'الإنتاج' : 'التجريبية'}${envOk ? '' : ' - لا تطابق الإعداد هنا!'}',
+        if (!tenants.contains(tenant)) 'كود هذه الشركة ($tenant) غير مضاف في ALLOWED_TENANTS بالبوابة',
+      ].join('\n');
+    } catch (e) {
+      title = 'تعذر الوصول للبوابة';
+      body = '$e\nتأكد أن البوابة تعمل وأن الرابط يبدأ بـ https:// ويمكن فتحه من الإنترنت.';
+    }
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('حسناً'))],
+      ),
+    );
+  }
+
   String? _check(String key, String? v) {
     final t = (v ?? '').trim();
     if (key == 'legalName' && t.isEmpty) return 'مطلوب';
@@ -166,6 +201,11 @@ class _CompanyPageState extends ConsumerState<CompanyPage> {
                   'إلى بوابة توقيع خاصة بالشركة (خدمة سحابية أو جهاز عليه التوكن) تقوم بالتوقيع والإرسال وتعيد رقم المستند (UUID). '
                   'بدون بوابة: صدّر ملف JSON من الفاتورة ووقّعه بأداة المصلحة.',
                   style: TextStyle(fontSize: 12, color: AppColors.muted, height: 1.6),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _testGateway(context),
+                  icon: const Icon(Icons.wifi_tethering_rounded, size: 18),
+                  label: const Text('اختبار الاتصال بالبوابة'),
                 ),
                 TextButton.icon(
                   onPressed: () => launchUrl(Uri.parse('https://sdk.invoicing.eta.gov.eg/')),

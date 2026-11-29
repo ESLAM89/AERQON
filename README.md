@@ -89,7 +89,9 @@ It uses only the station's own records and lists what is missing instead of gues
   from uninvoiced production tickets (no double counting: only taxes / extra lines are added to the customer balance).
 * `lib/features/einvoice/domain/tax.dart` (pure Dart, tested): totals, ETA v1.0 JSON document, validation in Arabic
   (RIN, activity code, addresses, person ID from 50,000 EGP, item codes, credit-note references), ETA canonical serialization + SHA-256.
-* Submission: ETA requires every document to be **signed with the company's e-signature token / HSM**, which a phone cannot do.
+* Submission goes through the **signing gateway in `gateway/`** (Node.js, no required dependencies): it runs on the company PC
+  that holds the e-seal USB token, signs CAdES-BES through PKCS#11, submits to ETA and returns the UUID. See `gateway/README.md`.
+  Background: ETA requires every document to be **signed with the company's e-signature token / HSM**, which a phone cannot do.
   The app posts `{tenantId, invoiceId, environment, hash, document}` with the user's Firebase ID token to
   `{etaGatewayUrl}/documents` and expects `{submissionId, uuid, longId, status}`; `GET {etaGatewayUrl}/documents/{uuid}` refreshes the status.
   The gateway (a Cloud Function + signer service, or a commercial ETA integrator) holds the ETA client id/secret and the token.
@@ -107,10 +109,11 @@ Deploy: `firebase deploy --only firestore:rules,firestore:indexes,storage`.
 ## Tests
 `dart run test_dart/run_tests.dart` (optimizer / analytics) and `dart run test_dart/erp_tests.dart`
 (tax engine, ETA document / validation / serialization, VAT return, CSV, statement parsing, reconciliation, Excel / PDF export).
-`flutter analyze` reports no issues and `flutter build web --release` compiles (Flutter 3.50).
+`cd gateway && npm test` (signing gateway). `flutter analyze` reports no issues and `flutter build web --release` compiles (Flutter 3.50).
 
 ## Not done yet (honest list)
-* The ETA signing gateway itself (server side) is not in this repo; the app side and the document format are done.
+* The signing gateway is tested against a mock ETA, OpenSSL and a SoftHSM token, but has not submitted to the real ETA yet:
+  start with `ETA_ENV=preprod` and one invoice.
 * Firestore / Storage rules were edited but not run in the emulator (no Firebase project attached here): test them before deploying.
 * Live bank APIs (Open Banking) and online payment gateways are not connected; banks work through statement import.
 * E-receipt (B2C POS receipts), Arabic/English switch, credit notes for purchases, purchase returns, stock adjustments,

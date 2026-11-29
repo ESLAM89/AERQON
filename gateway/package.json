@@ -1,0 +1,24 @@
+{
+  "name": "aerqon-eta-gateway",
+  "version": "1.0.0",
+  "description": "AERQON signing gateway for the Egyptian e-invoice system (ETA): CAdES-BES signing with the company e-seal token and submission",
+  "type": "module",
+  "private": true,
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "src/server.js",
+  "bin": {
+    "aerqon-eta-gateway": "src/server.js"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "check": "node src/server.js --check",
+    "list-token": "node src/server.js --list-token",
+    "test": "node --test test/*.test.js"
+  },
+  "optionalDependencies": {
+    "pkcs11js": "^2.1.6"
+  }
+}
