@@ -1,7 +1,7 @@
 name: aerqon
 description: AERQON - multi-tenant SaaS for ready-mix concrete plants
 publish_to: none
-version: 0.2.0+2
+version: 0.3.0+3
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
@@ -17,13 +17,20 @@ dependencies:
   cloud_firestore: ^5.4.4
   flutter_riverpod: ^2.5.1
   go_router: ^14.2.7
-  google_fonts: ^6.2.1
   google_sign_in: ^6.2.2
   connectivity_plus: ^6.0.5
   shared_preferences: ^2.3.2
   path_provider: ^2.1.4
   share_plus: ^10.0.2
-
+  material_ui: ^1.11.1
+  cupertino_ui: ^1.1.7
+  excel: ^4.0.6
+  pdf: ^3.12.0
+  http: ^1.6.0
+  firebase_storage: ^12.4.10
+  url_launcher: ^6.3.3
+  file_picker: ^11.0.3
+  crypto: ^3.0.8
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -33,3 +40,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/fonts/
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-400.ttf
+        - asset: assets/fonts/Cairo-700.ttf
+          weight: 700

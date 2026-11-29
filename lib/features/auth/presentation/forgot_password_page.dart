@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -45,7 +45,7 @@ class _ForgotPasswordPageState extends ConsumerState<ForgotPasswordPage> {
   Widget build(BuildContext context) => AuthShell(
         back: true,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('استعادة كلمة المرور', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+          Text('استعادة كلمة المرور', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
           const SizedBox(height: 8),
           const Text('اكتب بريدك وسنرسل لك رابطاً لإعادة تعيين كلمة المرور', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
           const SizedBox(height: 22),

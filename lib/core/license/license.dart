@@ -7,10 +7,13 @@ import 'trusted_clock.dart';
 /// Reads the license fields of stations/{id}. A station with no `plan` field
 /// (created before licensing existed) keeps full access.
 class License {
-  License._(this.plan, this.trialDays, this.maxTickets, this.createdAt, this.paidUntil, this.features, this.legacy);
+  License._(this.plan, this.trialDays, this.maxTickets, this.createdAt, this.paidUntil, this.features, this.legacy,
+      {this.tier, this.maxUsers = 0, this.maxBranches = 0});
 
   final String plan; // trial | paid | suspended
+  final String? tier; // starter | business | enterprise (see kPlans)
   final int trialDays, maxTickets;
+  final int maxUsers, maxBranches; // 0 = unlimited
   final DateTime? createdAt, paidUntil;
   final Set<String> features;
   final bool legacy;
@@ -28,6 +31,9 @@ class License {
       (m['paidUntil'] as Timestamp?)?.toDate(),
       ((m['features'] as List?) ?? const []).map((e) => '$e').toSet(),
       false,
+      tier: m['tier'] as String?,
+      maxUsers: (limits['maxUsers'] as num?)?.toInt() ?? 0,
+      maxBranches: (limits['maxBranches'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -58,6 +64,9 @@ class License {
     if (feature == null || legacy || isTrial) return true;
     return features.contains(feature);
   }
+
+  bool usersCapReached(int users) => !legacy && maxUsers > 0 && users >= maxUsers;
+  bool branchesCapReached(int branches) => !legacy && maxBranches > 0 && branches >= maxBranches;
 
   bool capReached(int ticketsSoFar) => isTrial && maxTickets > 0 && ticketsSoFar >= maxTickets;
 

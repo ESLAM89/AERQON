@@ -1,23 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/roles.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_widgets.dart';
 import '../data/auth_repository.dart';
-
-const _icons = <StationRole, IconData>{
-  StationRole.generalManager: Icons.trending_up_rounded,
-  StationRole.manager: Icons.person_rounded,
-  StationRole.lab: Icons.factory_rounded,
-  StationRole.operations: Icons.settings_rounded,
-  StationRole.storekeeper: Icons.warehouse_rounded,
-  StationRole.qualityManager: Icons.verified_user_rounded,
-  StationRole.accountant: Icons.calculate_rounded,
-  StationRole.fleet: Icons.local_shipping_rounded,
-  StationRole.reports: Icons.pie_chart_rounded,
-  StationRole.support: Icons.headset_mic_rounded,
-};
 
 /// "Choose your job". Security: the choices are limited by the role stored in the user's membership
 /// (server data); managers can open any view, everyone else only their own.
@@ -80,23 +67,30 @@ class _RolePickerPageState extends ConsumerState<RolePickerPage> {
                 const SizedBox(height: 10),
                 const Text('من فضلك اختر الوظيفة الخاصة بك للمتابعة'),
                 const SizedBox(height: 14),
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  childAspectRatio: 2.4,
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  children: [
-                    for (final r in StationRole.picker)
-                      _RoleTile(
-                        role: r,
-                        selected: _sel == r,
-                        enabled: allowed.contains(r),
-                        onTap: () => setState(() => _sel = r),
-                      ),
-                  ],
-                ),
+                for (final (cat, roles) in StationRole.grouped(StationRole.picker)) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+                    child: Row(children: [
+                      Icon(cat.icon, size: 18, color: AppColors.blue),
+                      const SizedBox(width: 8),
+                      Text(cat.labelAr, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                      const SizedBox(width: 8),
+                      Expanded(child: Divider(color: AppColors.border)),
+                    ]),
+                  ),
+                  GridView.count(
+                    crossAxisCount: MediaQuery.sizeOf(context).width >= 700 ? 3 : 2,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    childAspectRatio: 2.6,
+                    mainAxisSpacing: 10,
+                    crossAxisSpacing: 10,
+                    children: [
+                      for (final r in roles)
+                        _RoleTile(role: r, selected: _sel == r, enabled: allowed.contains(r), onTap: () => setState(() => _sel = r)),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 18),
                 PFilledButton(
                   onPressed: () => ref.read(activeRoleProvider.notifier).state = _sel,
@@ -134,16 +128,16 @@ class _RoleTile extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              color: selected ? AppColors.blueTint : Colors.white,
+              color: selected ? AppColors.blueTint : AppColors.surface,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: selected ? AppColors.navy : AppColors.border, width: selected ? 2 : 1),
+              border: Border.all(color: selected ? AppColors.blue : AppColors.border, width: selected ? 2 : 1),
             ),
             child: Row(children: [
-              Icon(_icons[role], color: AppColors.navy, size: 30),
+              Icon(role.icon, color: AppColors.blue, size: 26),
               const SizedBox(width: 8),
               Expanded(child: Text(role.labelAr, style: const TextStyle(fontWeight: FontWeight.w700))),
               Icon(selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                  color: selected ? AppColors.navy : Colors.black26),
+                  color: selected ? AppColors.blue : AppColors.faint),
             ]),
           ),
         ),

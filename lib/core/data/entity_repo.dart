@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/data/auth_repository.dart';
 import '../license/license.dart';
+import '../tenant/branch_scope.dart';
 import '../util/fmt.dart';
 import 'write_util.dart';
 import 'entity.dart';
@@ -19,16 +20,152 @@ class Doc {
 }
 
 class EntityRepo {
-  EntityRepo(this.tenantId, this.uid, {this.treasuryOn = true});
+  EntityRepo(this.tenantId, this.uid, {this.treasuryOn = true, this.branch});
   final String tenantId, uid;
   final bool treasuryOn; // false when the finance feature is not licensed
+  final BranchRef? branch; // active branch, stamped on branch-scoped documents
   FirebaseFirestore get _db => FirebaseFirestore.instance;
   CollectionReference<Map<String, dynamic>> col(String name) =>
       _db.collection('stations').doc(tenantId).collection(name);
   DocumentReference<Map<String, dynamic>> get _bal => col('meta').doc('treasury');
 
-  Map<String, dynamic> _stamp(Map<String, dynamic> d) =>
-      {...d, 'createdAt': FieldValue.serverTimestamp(), 'createdBy': uid};
+  Map<String, dynamic> _stamp(Map<String, dynamic> d, [String? collection]) => {
+        ...d,
+        if (branch != null && (collection == null || kBranchScoped.contains(collection))) ...{
+          'branchId': branch!.id,
+          'branchName': branch!.name,
+        },
+        'createdAt': FieldValue.serverTimestamp(),
+        'createdBy': uid,
+      };
+
+  /// Bank movement + running balance of the bank account (atomic increment, safe offline).
+  void _bank(WriteBatch b,
+      {required String accountId,
+      required String accountName,
+      required bool isIn,
+      required String statement,
+      required double amount,
+      String person = '',
+      String notes = '',
+      String? refType,
+      String? refId,
+      String? reference,
+      DateTime? date}) {
+    b.set(
+        col('bankTx').doc(),
+        _stamp({
+          'accountId': accountId,
+          'accountName': accountName,
+          'type': isIn ? 'in' : 'out',
+          'statement': statement,
+          'person': person,
+          'notes': notes,
+          'amount': amount,
+          'reference': reference ?? '',
+          'date': Timestamp.fromDate(date ?? DateTime.now()),
+          'refType': refType,
+          'refId': refId,
+          'reconciled': false,
+        }, 'bankTx'));
+    b.update(col('bankAccounts').doc(accountId), {'balance': FieldValue.increment(isIn ? amount : -amount)});
+  }
+
+  Future<void> addBankTx(
+      {required String accountId,
+      required String accountName,
+      required bool isIn,
+      required String statement,
+      required double amount,
+      String person = '',
+      String notes = '',
+      String? reference,
+      DateTime? date}) {
+    final b = _db.batch();
+    _bank(b,
+        accountId: accountId,
+        accountName: accountName,
+        isIn: isIn,
+        statement: statement,
+        amount: amount,
+        person: person,
+        notes: notes,
+        reference: reference,
+        date: date);
+    return softWait(b.commit());
+  }
+
+  /// Moves money between the cash treasury (null) and bank accounts, or between two banks.
+  Future<void> transfer({Doc? from, Doc? to, required double amount, required DateTime date, String notes = ''}) {
+    if (from == null && to == null) return Future.error('اختر حساباً بنكياً واحداً على الأقل');
+    if (from != null && to != null && from.id == to.id) return Future.error('لا يمكن التحويل لنفس الحساب');
+    final b = _db.batch();
+    final fromName = from?.s('name') ?? 'الخزينة';
+    final toName = to?.s('name') ?? 'الخزينة';
+    if (from == null) {
+      _treasury(b, isIn: false, statement: 'إيداع في $toName', amount: amount, notes: notes, refType: 'transfer', date: date);
+    } else {
+      _bank(b, accountId: from.id, accountName: fromName, isIn: false, statement: 'تحويل إلى $toName', amount: amount, notes: notes, refType: 'transfer', date: date);
+    }
+    if (to == null) {
+      _treasury(b, isIn: true, statement: 'سحب من $fromName', amount: amount, notes: notes, refType: 'transfer', date: date);
+    } else {
+      _bank(b, accountId: to.id, accountName: toName, isIn: true, statement: 'تحويل من $fromName', amount: amount, notes: notes, refType: 'transfer', date: date);
+    }
+    return softWait(b.commit());
+  }
+
+  /// Saves imported bank-statement lines (one batch per 400 lines).
+  Future<int> importStatementLines(String accountId, List<Map<String, dynamic>> lines) async {
+    final importId = col('bankStatementLines').doc().id;
+    for (var i = 0; i < lines.length; i += 400) {
+      final b = _db.batch();
+      for (final l in lines.skip(i).take(400)) {
+        b.set(col('bankStatementLines').doc(), _stamp({...l, 'accountId': accountId, 'importId': importId, 'status': 'unmatched'}));
+      }
+      await softWait(b.commit());
+    }
+    return lines.length;
+  }
+
+  /// Confirms reconciliation matches: (statement line id, bank tx id).
+  Future<void> reconcile(List<(String, String)> pairs) async {
+    for (var i = 0; i < pairs.length; i += 200) {
+      final b = _db.batch();
+      for (final (line, tx) in pairs.skip(i).take(200)) {
+        b.update(col('bankStatementLines').doc(line), {'status': 'matched', 'matchedTxId': tx});
+        b.update(col('bankTx').doc(tx), {'reconciled': true, 'statementLineId': line, 'reconciledAt': FieldValue.serverTimestamp()});
+      }
+      await softWait(b.commit());
+    }
+  }
+
+  /// Creates the missing book entry for a statement line (bank charges, interest...) and matches it.
+  Future<void> bookStatementLine(Doc account, Doc line, String statement) {
+    final amount = line.n('amount');
+    final b = _db.batch();
+    final tx = col('bankTx').doc();
+    b.set(
+        tx,
+        _stamp({
+          'accountId': account.id,
+          'accountName': account.s('name'),
+          'type': amount >= 0 ? 'in' : 'out',
+          'statement': statement,
+          'person': '',
+          'notes': line.s('description'),
+          'amount': amount.abs(),
+          'reference': line.s('reference'),
+          'date': line.data['date'] ?? Timestamp.now(),
+          'refType': 'statement',
+          'refId': line.id,
+          'reconciled': true,
+          'statementLineId': line.id,
+        }, 'bankTx'));
+    b.update(col('bankAccounts').doc(account.id), {'balance': FieldValue.increment(amount)});
+    b.update(col('bankStatementLines').doc(line.id), {'status': 'matched', 'matchedTxId': tx.id});
+    return softWait(b.commit());
+  }
 
   /// Treasury entry + running balance (atomic increment, safe offline). The "remaining"
   /// column on the treasury page is derived from the current balance, not stored.
@@ -52,15 +189,27 @@ class EntityRepo {
           'date': Timestamp.fromDate(date ?? DateTime.now()),
           'refType': refType,
           'refId': refId,
-        }));
+        }, 'treasury'));
     b.set(_bal, {'balance': FieldValue.increment(isIn ? amount : -amount)}, SetOptions(merge: true));
   }
 
   Future<void> add(String c, Map<String, dynamic> data, {TreasuryHook? hook}) {
     final ref = col(c).doc();
     final b = _db.batch();
-    b.set(ref, _stamp(data));
-    if (hook != null && treasuryOn) {
+    b.set(ref, _stamp(data, c));
+    final bankId = data['bankAccountId'] as String?;
+    if (hook != null && bankId != null && bankId.isNotEmpty) {
+      _bank(b,
+          accountId: bankId,
+          accountName: (data['bankAccountName'] as String?) ?? '',
+          isIn: false,
+          statement: hook.statement,
+          amount: numOf(data['amount']),
+          person: hook.personKey == null ? '' : (data[hook.personKey] as String? ?? ''),
+          refType: c,
+          refId: ref.id,
+          date: dateOf(data['date']));
+    } else if (hook != null && treasuryOn) {
       _treasury(b,
           isIn: false,
           statement: hook.statement,
@@ -95,7 +244,9 @@ class EntityRepo {
       required double amount,
       required String method,
       required DateTime date,
-      String notes = ''}) {
+      String notes = '',
+      Doc? bankAccount,
+      String reference = ''}) {
     final pay = col(customer ? 'customerPayments' : 'supplierPayments').doc();
     final b = _db.batch();
     b.set(
@@ -107,9 +258,25 @@ class EntityRepo {
           'method': method,
           'date': Timestamp.fromDate(date),
           'notes': notes,
-        }));
+          'reference': reference,
+          if (bankAccount != null) 'bankAccountId': bankAccount.id,
+          if (bankAccount != null) 'bankAccountName': bankAccount.s('name'),
+        }, pay.parent.id));
     b.update(col(customer ? 'customers' : 'suppliers').doc(partyId), {'totalPaid': FieldValue.increment(amount)});
-    if (method == 'cash') {
+    if (method == 'transfer' && bankAccount != null) {
+      _bank(b,
+          accountId: bankAccount.id,
+          accountName: bankAccount.s('name'),
+          isIn: customer,
+          statement: customer ? 'تحويل من عميل' : 'تحويل لمورد',
+          amount: amount,
+          person: partyName,
+          notes: notes,
+          reference: reference,
+          refType: pay.parent.id,
+          refId: pay.id,
+          date: date);
+    } else if (method == 'cash') {
       _treasury(b,
           isIn: customer,
           statement: customer ? 'تحصيل من عميل' : 'سداد لمورد',
@@ -124,9 +291,17 @@ class EntityRepo {
   }
 
   Future<void> addPurchase(
-      {required Doc supplier, required Doc material, required double qty, required double unitPrice, required DateTime date}) {
+      {required Doc supplier,
+      required Doc material,
+      required double qty,
+      required double unitPrice,
+      required DateTime date,
+      double vatRate = 0,
+      String supplierInvoiceNo = ''}) {
     final ref = col('purchases').doc();
-    final total = qty * unitPrice;
+    final net = qty * unitPrice;
+    final vat = double.parse((net * vatRate / 100).toStringAsFixed(2));
+    final total = net + vat;
     final b = _db.batch();
     b.set(
         ref,
@@ -138,9 +313,13 @@ class EntityRepo {
           'unit': material.s('unit'),
           'qty': qty,
           'unitPrice': unitPrice,
+          'net': net,
+          'vatRate': vatRate,
+          'vat': vat,
           'total': total,
+          'supplierInvoiceNo': supplierInvoiceNo,
           'date': Timestamp.fromDate(date),
-        }));
+        }, 'purchases'));
     b.update(col('suppliers').doc(supplier.id), {'totalPurchases': FieldValue.increment(total)});
     b.update(col('materials').doc(material.id), {'stockQty': FieldValue.increment(qty)});
     return softWait(b.commit());
@@ -159,7 +338,7 @@ class EntityRepo {
           'qty': qty,
           'note': note,
           'date': Timestamp.now(),
-        }));
+        }, 'materialIssues'));
     return softWait(b.commit());
   }
 
@@ -185,7 +364,7 @@ class EntityRepo {
       if (c.exists) throw 'تم صرف راتب هذا الشهر من قبل';
     }
     final b = _db.batch();
-    b.set(ref, _stamp({'employeeId': emp.id, 'employeeName': emp.s('name'), 'month': month, ...slip}));
+    b.set(ref, _stamp({'employeeId': emp.id, 'employeeName': emp.s('name'), 'month': month, ...slip}, 'salaryPayments'));
     if (treasuryOn) {
       _treasury(b,
           isIn: false,
@@ -211,12 +390,41 @@ class EntityRepo {
     b.update(col('joinRequests').doc(req.id), {'status': 'approved'});
     return softWait(b.commit());
   }
+
+  /// Cheque collected / paid: posts to the cash treasury or, when given, to a bank account.
+  Future<void> settleCheque(Doc cheque, {Doc? bankAccount}) {
+    final isIn = cheque.s('kind') == 'in';
+    final b = _db.batch();
+    b.update(col('cheques').doc(cheque.id), {
+      'status': 'collected',
+      'settledAt': FieldValue.serverTimestamp(),
+      if (bankAccount != null) 'bankAccountId': bankAccount.id,
+      if (bankAccount != null) 'bankAccountName': bankAccount.s('name'),
+    });
+    final statement = isIn ? 'تحصيل شيك ${cheque.s('number')}' : 'صرف شيك ${cheque.s('number')}';
+    if (bankAccount != null) {
+      _bank(b,
+          accountId: bankAccount.id,
+          accountName: bankAccount.s('name'),
+          isIn: isIn,
+          statement: statement,
+          amount: cheque.n('amount'),
+          person: cheque.s('party'),
+          reference: cheque.s('number'),
+          refType: 'cheques',
+          refId: cheque.id);
+    } else if (treasuryOn) {
+      _treasury(b, isIn: isIn, statement: statement, amount: cheque.n('amount'), person: cheque.s('party'), refType: 'cheques', refId: cheque.id);
+    }
+    return softWait(b.commit());
+  }
 }
 
 final entityRepoProvider = Provider<EntityRepo>((ref) {
   final t = ref.watch(selectedTenantProvider);
   final uid = ref.watch(authStateProvider).valueOrNull?.uid;
-  return EntityRepo(t?.tenantId ?? '', uid ?? '', treasuryOn: ref.watch(licenseProvider).has('finance'));
+  return EntityRepo(t?.tenantId ?? '', uid ?? '',
+      treasuryOn: ref.watch(licenseProvider).has('finance'), branch: ref.watch(selectedBranchProvider));
 });
 
 CollectionReference<Map<String, dynamic>>? _col(Ref ref, String c) {
@@ -231,16 +439,34 @@ List<Doc> _docs(QuerySnapshot<Map<String, dynamic>> s) {
   return l;
 }
 
+/// Keeps only the active branch's documents for branch-scoped collections (null = all branches).
+List<Doc> Function(List<Doc>) _branchFilter(Ref ref, String c) {
+  final b = ref.watch(selectedBranchProvider);
+  if (b == null || !kBranchScoped.contains(c)) return (l) => l;
+  return (l) => l.where((d) => d.data['branchId'] == b.id).toList();
+}
+
 final docsProvider = StreamProvider.family<List<Doc>, String>((ref, c) {
   final col = _col(ref, c);
-  return col == null ? Stream.value(const []) : col.limit(1000).snapshots().map(_docs);
+  final f = _branchFilter(ref, c);
+  return col == null ? Stream.value(const []) : col.limit(2000).snapshots().map((s) => f(_docs(s)));
 });
 
 /// (collection, field, value)
 final docsWhereProvider = StreamProvider.family<List<Doc>, (String, String, Object)>((ref, q) {
   final col = _col(ref, q.$1);
-  return col == null ? Stream.value(const []) : col.where(q.$2, isEqualTo: q.$3).limit(1000).snapshots().map(_docs);
+  final f = _branchFilter(ref, q.$1);
+  return col == null ? Stream.value(const []) : col.where(q.$2, isEqualTo: q.$3).limit(2000).snapshots().map((s) => f(_docs(s)));
 });
+
+/// Active branches of the company.
+final branchListProvider = Provider<List<BranchRef>>((ref) => [
+      for (final d in ref.watch(docsProvider('branches')).valueOrNull ?? const <Doc>[])
+        if (d.data['active'] != false) BranchRef(d.id, d.s('name')),
+    ]);
+
+/// settings/company: legal & tax profile used by invoices, PDFs and the e-invoice integration.
+final companyProvider = Provider<Doc?>((ref) => ref.watch(docProvider(('settings', 'company'))).valueOrNull);
 
 /// (collection, id)
 final docProvider = StreamProvider.family<Doc?, (String, String)>((ref, q) {

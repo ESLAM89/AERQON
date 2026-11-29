@@ -1,7 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../export/export_service.dart';
+import '../export/export_table.dart';
 import '../theme/app_colors.dart';
 import '../util/fmt.dart';
 import '../widgets/app_widgets.dart';
@@ -25,6 +27,15 @@ class _EntityPageState extends ConsumerState<EntityPage> {
   String _q = '';
   int _t = 0;
 
+  List<Doc> _visible(List<Doc> list) {
+    final def = widget.def;
+    final tabs = widget.tabs;
+    return list
+        .where((d) => tabs == null || tabs[_t].$2(d))
+        .where((d) => _q.isEmpty || '${def.titleOf(d.data)} ${def.subtitleOf(d.data)}'.contains(_q))
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
     final def = widget.def;
@@ -35,6 +46,13 @@ class _EntityPageState extends ConsumerState<EntityPage> {
       scroll: false,
       tab: widget.tab,
       bottom: widget.extra,
+      actions: [
+        ExportButton(
+          category: def.title,
+          table: () => entityTable(def, _visible(docs.valueOrNull ?? const []),
+              subtitle: tabs == null ? null : tabs[_t].$1, company: ref.read(companyProvider)?.s('legalName') ?? ''),
+        ),
+      ],
       child: Column(children: [
         Row(children: [
           Expanded(
@@ -89,10 +107,7 @@ class _EntityPageState extends ConsumerState<EntityPage> {
                 child: Text('$e',
                     textDirection: TextDirection.ltr, style: const TextStyle(color: AppColors.danger, fontSize: 12))),
             data: (list) {
-              final f = list
-                  .where((d) => tabs == null || tabs[_t].$2(d))
-                  .where((d) => _q.isEmpty || '${def.titleOf(d.data)} ${def.subtitleOf(d.data)}'.contains(_q))
-                  .toList();
+              final f = _visible(list);
               if (f.isEmpty) {
                 return EmptyState(
                     icon: def.icon,
@@ -124,7 +139,7 @@ class _EntityPageState extends ConsumerState<EntityPage> {
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text(def.titleOf(d.data),
-                                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
+                                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
                               if (sub.isNotEmpty)
                                 Padding(
                                     padding: const EdgeInsets.only(top: 2),
@@ -132,7 +147,7 @@ class _EntityPageState extends ConsumerState<EntityPage> {
                             ]),
                           ),
                           if (tr != null)
-                            Text(tr, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
+                            Text(tr, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
                           if (widget.onTap != null) const Icon(Icons.chevron_left, color: Colors.black26),
                         ]),
                       ),
@@ -198,7 +213,7 @@ class _EntityFormState extends ConsumerState<EntityForm> {
   Widget _drop(FieldDef f, List<(String, String)> items) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: DropdownButtonFormField<String>(
-          value: _sel[f.key],
+          initialValue: _sel[f.key],
           isExpanded: true,
           decoration: InputDecoration(labelText: f.label),
           items: [for (final i in items) DropdownMenuItem(value: i.$1, child: Text(i.$2, overflow: TextOverflow.ellipsis))],
@@ -228,4 +243,52 @@ class _EntityFormState extends ConsumerState<EntityForm> {
         onSave: _save,
         children: [for (final f in widget.def.fields) _field(f)],
       );
+}
+
+const _summable = {'amount', 'qty', 'liters', 'total', 'net', 'vat', 'openingBalance', 'baseSalary', 'balance'};
+
+/// Export table for any [EntityDef]: one column per field, totals for money / quantity fields.
+ExportTable entityTable(EntityDef def, List<Doc> docs, {String? subtitle, String company = ''}) {
+  Object? cell(FieldDef f, Doc d) {
+    switch (f.type) {
+      case FT.text:
+      case FT.multiline:
+        return d.s(f.key);
+      case FT.number:
+        return d.n(f.key);
+      case FT.date:
+        return d.d(f.key);
+      case FT.choice:
+        final v = '${d.data[f.key] ?? ''}';
+        return f.options.where((o) => o.$1 == v).map((o) => o.$2).firstOrNull ?? v;
+      case FT.ref:
+        return d.s('${f.key}Name');
+    }
+  }
+
+  final fields = def.fields;
+  final sums = [for (final f in fields) f.type == FT.number && _summable.contains(f.key)];
+  final hasTotals = sums.any((x) => x);
+  final rows = [
+    for (final d in docs) [for (final f in fields) cell(f, d), d.s('branchName'), def.trailingOf?.call(d.data) ?? ''],
+  ];
+  return ExportTable(
+    title: def.title,
+    subtitle: subtitle,
+    company: company,
+    columns: [
+      for (final f in fields) ExportColumn(f.label, numeric: f.type == FT.number),
+      const ExportColumn('الفرع'),
+      const ExportColumn('الحالة / الرصيد'),
+    ],
+    rows: rows,
+    totals: hasTotals
+        ? [
+            for (var i = 0; i < fields.length; i++)
+              i == 0 ? 'الإجمالي' : (sums[i] ? docs.fold<double>(0, (a, d) => a + d.n(fields[i].key)) : null),
+            null,
+            null,
+          ]
+        : null,
+  );
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -16,6 +16,7 @@ import '../../features/finance/finance_pages.dart';
 import '../../features/hr/hr_pages.dart';
 import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
+import '../../features/home/apps_page.dart';
 import '../../features/intelligence/presentation/intelligence_page.dart';
 import '../../features/modules/module_pages.dart';
 import '../../features/reports/finance_report_page.dart';
@@ -58,6 +59,12 @@ const _moduleOf = {
   'reports': 'reports',
   'intelligence': 'intelligence',
   'recommendations': 'intelligence',
+  'banks': 'banks',
+  'invoices': 'invoices',
+  'tax': 'tax',
+  'branches': 'branches',
+  'company': 'company',
+  'documents': 'documents',
 };
 
 /// Keeps the branded splash on screen for a minimum time.
@@ -123,6 +130,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       r(Routes.noAccess, () => const NoAccessPage()),
       r(Routes.dashboard, () => const DashboardPage()),
       r('/more', () => const MorePage()),
+      r('/apps', () => const AppsPage()),
       r('/subscription', () => const SubscriptionPage()),
       r('/execution', () => const ProductionPage()),
       r('/customers', () => const CustomersPage()),

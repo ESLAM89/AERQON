@@ -1,8 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/data/entity_repo.dart';
+import '../../../core/tenant/branch_scope.dart';
 import '../../../core/license/license.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/util/fmt.dart';
@@ -23,83 +25,89 @@ class DashboardPage extends ConsumerWidget {
     final first = full.split(' ').first;
     final now = DateTime.now();
     final lic = ref.watch(licenseProvider);
+    final branch = ref.watch(selectedBranchProvider);
 
-    return Scaffold(
-      backgroundColor: AppColors.navy,
-      bottomNavigationBar: const AppBottomNav(current: 0),
-      body: Column(children: [
-        Stack(children: [
-          SizedBox(
-            height: 210,
-            width: double.infinity,
-            child: Image.asset('assets/images/aerqon_home.jpg', fit: BoxFit.cover, alignment: Alignment.center),
+    return NavyScaffold(
+      title: 'لوحة التحكم',
+      tab: 0,
+      actions: [IconButton(tooltip: 'كل التطبيقات', icon: const Icon(Icons.apps_rounded), onPressed: () => context.go('/apps'))],
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          padding: const EdgeInsets.all(18),
+          margin: const EdgeInsets.only(bottom: 14),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(colors: [AppColors.primary, Color(0xFF2B5788)], begin: Alignment.topRight, end: Alignment.bottomLeft),
+            borderRadius: BorderRadius.circular(18),
           ),
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.black.withValues(alpha: .45), Colors.transparent],
-                ),
-              ),
-            ),
-          ),
-          SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(now.hour < 12 ? 'صباح الخير' : 'مساء الخير', style: const TextStyle(color: Colors.white70, fontSize: 14)),
-                    Text(first.isEmpty ? 'مرحباً' : first, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 6),
-                    Text('${role.labelAr} - ${tenant.stationName}', style: const TextStyle(color: Colors.white, fontSize: 12)),
-                    Text(arabicDate(now), style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                  ]),
-                ),
-                const SyncBadge(light: true),
-                const SizedBox(width: 8),
-                CircleAvatar(
-                  radius: 24,
-                  backgroundColor: Colors.white,
-                  child: Text(first.isEmpty ? '?' : first.characters.first.toUpperCase(),
-                      style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w800, fontSize: 20)),
-                ),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(now.hour < 12 ? 'صباح الخير' : 'مساء الخير', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                Text(first.isEmpty ? 'مرحباً' : first, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 6),
+                Text('${role.labelAr} - ${tenant.stationName}${branch == null ? '' : ' - ${branch.name}'}',
+                    style: const TextStyle(color: Colors.white, fontSize: 12)),
+                Text(arabicDate(now), style: const TextStyle(color: Colors.white70, fontSize: 12)),
               ]),
             ),
-          ),
-        ]),
-        Expanded(
-          child: Container(
-            decoration: const BoxDecoration(color: AppColors.lightGray, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(children: [
-                if (lic.isTrial) const _LicenseBanner(),
-                if (role.can('execution')) const _Operations(),
-                if (role.can('treasury') && lic.has('finance')) const _Finance(),
-                if (!role.can('treasury') && !role.can('execution'))
-                  const Padding(padding: EdgeInsets.all(24), child: Text('اختر الوحدة المناسبة من تبويب المزيد')),
-              ]),
-            ),
-          ),
+            const SyncBadge(light: true),
+          ]),
         ),
+        if (lic.isTrial) const _LicenseBanner(),
+        const _QuickActions(),
+        if (role.can('execution')) const _Operations(),
+        if (role.can('treasury') && lic.has('finance')) const _Finance(),
+        if (!role.can('treasury') && !role.can('execution'))
+          const Panel(child: Text('افتح التطبيقات المتاحة لوظيفتك من تبويب (التطبيقات).')),
       ]),
     );
   }
 }
 
-Widget _grid(List<Widget> kids) => GridView.count(
-      crossAxisCount: 2,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      childAspectRatio: 1.45,
-      mainAxisSpacing: 12,
-      crossAxisSpacing: 12,
-      children: kids,
+/// Shortcuts to the most used "create" actions, filtered by the job and the plan.
+class _QuickActions extends ConsumerWidget {
+  const _QuickActions();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final role = ref.watch(activeRoleProvider);
+    final lic = ref.watch(licenseProvider);
+    final items = <(String, IconData, String, String, Color)>[
+      ('صبة / بون', Icons.precision_manufacturing_rounded, '/execution', 'execution', AppColors.accent),
+      ('فاتورة', Icons.receipt_long_rounded, '/invoices', 'invoices', AppColors.primaryBright),
+      ('تحصيل', Icons.call_received_rounded, '/customers', 'customers', AppColors.success),
+      ('مصروف', Icons.call_made_rounded, '/expenses', 'expenses', AppColors.danger),
+      ('بنوك', Icons.account_balance_rounded, '/banks', 'banks', AppColors.teal),
+      ('مخزن', Icons.inventory_2_rounded, '/warehouse', 'warehouse', AppColors.violet),
+    ].where((i) => (role?.can(i.$4) ?? false) && lic.has(kModuleFeature[i.$4])).toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Wrap(spacing: 10, runSpacing: 10, children: [
+        for (final i in items)
+          SizedBox(
+            width: 104,
+            child: Material(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: () => context.push(i.$3),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: AppColors.border)),
+                  child: Column(children: [
+                    IconBox(i.$2, i.$5, size: 38),
+                    const SizedBox(height: 6),
+                    Text(i.$1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.ink)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+      ]),
     );
+  }
+}
 
 class _Operations extends ConsumerWidget {
   const _Operations();
@@ -123,14 +131,14 @@ class _Operations extends ConsumerWidget {
     final active = ps.where((p) => p.status != PourStatus.finished).take(6).toList();
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _grid([
+      kpiGrid(context, [
         KpiTile('عدد الرحلات', '${today.length}', 'رحلة', Icons.local_shipping_rounded, AppColors.blue, AppColors.blueTint, sub: '$trucks في الطريق الآن'),
         KpiTile('إنتاج اليوم', money(todayQty), 'م³', Icons.water_drop_rounded, AppColors.warning, AppColors.orangeTint, sub: 'من ${today.length} بون'),
         KpiTile('صبات شغالة', '${n(PourStatus.running)}', 'صبة', Icons.play_circle_rounded, AppColors.success, AppColors.greenTint, sub: '${n(PourStatus.inProgress)} قيد التنفيذ'),
         KpiTile('صبات منتهية', '${n(PourStatus.finished)}', 'صبة', Icons.check_circle_rounded, AppColors.blue, AppColors.blueTint, sub: 'إجمالي ${ps.length} صبة'),
       ]),
       const SizedBox(height: 18),
-      const Text('أعمال اليوم', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.ink)),
+      const SectionTitle('أعمال اليوم'),
       const SizedBox(height: 10),
       if (active.isEmpty)
         const Panel(child: Text('لا توجد صبات جارية الآن. أضف صبة جديدة من تبويب الإنتاجية.')),
@@ -144,12 +152,12 @@ class _Operations extends ConsumerWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(color: AppColors.blueTint, borderRadius: BorderRadius.circular(12)),
-                child: const Icon(Icons.construction_rounded, color: AppColors.blue),
+                child: Icon(Icons.construction_rounded, color: AppColors.blue),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(active[i].customerName, style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
+                  Text(active[i].customerName, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.ink)),
                   Text('${active[i].site} - ${methodAr(active[i].method)}', style: const TextStyle(fontSize: 12, color: Colors.black54)),
                 ]),
               ),
@@ -174,14 +182,18 @@ class _Finance extends ConsumerWidget {
     final sup = ref.watch(docsProvider('suppliers')).valueOrNull ?? const <Doc>[];
     final rec = cust.fold<double>(0, (a, c) => a + c.n('openingBalance') + c.n('totalSales') - c.n('totalPaid'));
     final pay = sup.fold<double>(0, (a, s) => a + s.n('openingBalance') + s.n('totalPurchases') - s.n('totalPaid'));
+    final banks = ref.watch(licenseProvider).has('banking') ? (ref.watch(docsProvider('bankAccounts')).valueOrNull ?? const <Doc>[]) : const <Doc>[];
+    final bankBal = banks.fold<double>(0, (a, b) => a + b.n('openingBalance') + b.n('balance'));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SizedBox(height: 18),
-      const Text('الحسابات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.ink)),
+      const SectionTitle('الحسابات'),
       const SizedBox(height: 10),
-      _grid([
+      kpiGrid(context, [
         KpiTile('رصيد الخزينة', money(bal), 'ج.م', Icons.savings_rounded, AppColors.blue, AppColors.blueTint),
         KpiTile('مستحقات العملاء', money(rec), 'ج.م', Icons.trending_up_rounded, AppColors.success, AppColors.greenTint, sub: '${cust.length} عميل'),
         KpiTile('مستحقات الموردين', money(pay), 'ج.م', Icons.trending_down_rounded, AppColors.warning, AppColors.orangeTint, sub: '${sup.length} مورد'),
+        if (banks.isNotEmpty)
+          KpiTile('أرصدة البنوك', money(bankBal), 'ج.م', Icons.account_balance_rounded, AppColors.teal, AppColors.greenTint, sub: '${banks.length} حساب'),
       ]),
     ]);
   }
@@ -208,8 +220,8 @@ class _LicenseBanner extends ConsumerWidget {
               child: Text('نسخة تجريبية - متبقي ${lic.daysLeft} يوم',
                   style: TextStyle(fontWeight: FontWeight.w800, color: color)),
             ),
-            const Text('تفعيل', style: TextStyle(color: AppColors.blue, fontWeight: FontWeight.w700)),
-            const Icon(Icons.chevron_left, color: AppColors.blue),
+            Text('تفعيل', style: TextStyle(color: AppColors.blue, fontWeight: FontWeight.w700)),
+            Icon(Icons.chevron_left, color: AppColors.blue),
           ]),
           if (cap > 0) ...[
             const SizedBox(height: 10),

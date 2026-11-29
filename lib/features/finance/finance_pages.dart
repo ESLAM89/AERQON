@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -164,7 +164,7 @@ class _PaymentSheetState extends ConsumerState<_PaymentSheet> {
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: DropdownButtonFormField<String>(
-              value: _method,
+              initialValue: _method,
               decoration: const InputDecoration(labelText: 'طريقة الدفع'),
               items: [for (final m in _methods) DropdownMenuItem(value: m.$1, child: Text(m.$2))],
               onChanged: (v) => setState(() => _method = v ?? _method),
@@ -265,7 +265,7 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: DropdownButtonFormField<String>(
-            value: _mat,
+            initialValue: _mat,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'نوع الخامة (من المخزن)'),
             items: [for (final m in mats) DropdownMenuItem(value: m.id, child: Text('${m.s('name')} (${m.s('unit')})'))],

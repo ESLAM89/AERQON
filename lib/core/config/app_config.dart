@@ -1,11 +1,13 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AppConfig {
   static const appName = 'AERQON';
+  static const tagline = 'منصة إدارة محطات الخرسانة الجاهزة';
   /// Support number for activation requests, international format without "+", e.g. 201001234567
   static const supportWhatsapp = '';
   static const trialDays = 7;
   static const trialMaxTickets = 50;
+  static const currency = 'ج.م';
 }
 
 /// A paid add-on. `slug` is stored in stations/{id}.features[].
@@ -16,21 +18,52 @@ class Feature {
 }
 
 const kFeatures = <Feature>[
-  Feature('finance', 'الحسابات والخزينة', 'الخزينة اليومية، كشوف العملاء والموردين، التحصيل والسداد', Icons.account_balance_wallet_rounded),
+  Feature('finance', 'الحسابات والخزينة', 'الخزينة، كشوف العملاء والموردين، التحصيل والسداد، المصروفات والشيكات', Icons.account_balance_wallet_rounded),
+  Feature('banking', 'البنوك والتسوية البنكية', 'الحسابات البنكية، الإيداع والتحويل، استيراد كشف البنك والمطابقة الآلية', Icons.account_balance_rounded),
+  Feature('einvoice', 'الفاتورة الإلكترونية والضرائب', 'فواتير ضريبية، ربط منظومة مصلحة الضرائب المصرية ETA، إقرار القيمة المضافة', Icons.receipt_long_rounded),
   Feature('inventory', 'المخازن والموردون', 'المواد الخام، المشتريات، الصرف، أرصدة المخزن', Icons.inventory_2_rounded),
-  Feature('fleet', 'المعدات والسائقون', 'الخلاطات والمضخات، المصروفات، حسابات السائقين', Icons.local_shipping_rounded),
+  Feature('fleet', 'المعدات والسائقون', 'الخلاطات والمضخات، الوقود، الصيانة', Icons.local_shipping_rounded),
   Feature('hr', 'شؤون العاملين', 'الحضور، الرواتب، السلف، الإجازات', Icons.badge_rounded),
   Feature('qc', 'المعمل والخلطات', 'فحوصات المكعبات وتصميم الخلطات', Icons.science_rounded),
   Feature('intelligence', 'التحليل واتخاذ القرار', 'تحليل التكلفة والربحية وخطة الإنتاج المثلى وسيناريوهات ماذا لو', Icons.insights_rounded),
+  Feature('multiBranch', 'تعدد الفروع', 'أكثر من محطة / فرع تحت شركة واحدة مع تقارير مجمّعة', Icons.account_tree_rounded),
 ];
+
+/// SaaS plans shown on the subscription screen. The platform owner sets `tier`, `features` and
+/// `limits` on stations/{id}; the app only reads them.
+class Plan {
+  const Plan(this.tier, this.title, this.desc, this.features, {required this.maxUsers, required this.maxBranches, required this.color});
+  final String tier, title, desc;
+  final List<String> features;
+  final int maxUsers, maxBranches; // 0 = unlimited
+  final Color color;
+}
+
+const kPlans = <Plan>[
+  Plan('starter', 'الأساسية', 'محطة واحدة: الإنتاج، العملاء، الخزينة', ['finance'],
+      maxUsers: 5, maxBranches: 1, color: Color(0xFF0EA5E9)),
+  Plan('business', 'الأعمال', 'شركات متوسطة: + البنوك، الفاتورة الإلكترونية، المخازن، الأسطول، الموارد البشرية، المعمل',
+      ['finance', 'banking', 'einvoice', 'inventory', 'fleet', 'hr', 'qc'],
+      maxUsers: 25, maxBranches: 3, color: Color(0xFF2F6FED)),
+  Plan('enterprise', 'المؤسسات', 'شركات كبرى: كل الوحدات، تعدد الفروع بلا حد، التحليل واتخاذ القرار، دعم مخصص',
+      ['finance', 'banking', 'einvoice', 'inventory', 'fleet', 'hr', 'qc', 'intelligence', 'multiBranch'],
+      maxUsers: 0, maxBranches: 0, color: Color(0xFF7C3AED)),
+];
+
+Plan? planOf(String? tier) => kPlans.where((p) => p.tier == tier).firstOrNull;
 
 /// Module key (see StationRole.can) -> paid feature slug. null = included in every plan.
 const kModuleFeature = <String, String?>{
   'execution': null,
   'customers': null,
   'users': null,
+  'company': null,
+  'documents': null,
   'treasury': 'finance',
   'suppliers': 'finance',
+  'banks': 'banking',
+  'invoices': 'einvoice',
+  'tax': 'einvoice',
   'warehouse': 'inventory',
   'equipment': 'fleet',
   'hr': 'hr',
@@ -41,4 +74,5 @@ const kModuleFeature = <String, String?>{
   'pumps': null,
   'lab': 'qc',
   'intelligence': 'intelligence',
+  'branches': 'multiBranch',
 };

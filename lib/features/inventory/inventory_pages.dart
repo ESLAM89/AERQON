@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -47,7 +47,7 @@ class _IssueSheetState extends ConsumerState<_IssueSheet> {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: DropdownButtonFormField<String>(
-            value: _mat,
+            initialValue: _mat,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'الخامة'),
             items: [for (final m in mats) DropdownMenuItem(value: m.id, child: Text('${m.s('name')} - الرصيد ${money(m.n('stockQty'))} ${m.s('unit')}'))],

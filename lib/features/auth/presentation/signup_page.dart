@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/auth/roles.dart';
@@ -57,7 +57,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('إنشاء حساب جديد', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
+            Text('إنشاء حساب جديد', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
             const SizedBox(height: 6),
             const Text('أدخل بياناتك وسيراجعها مدير المحطة', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54)),
             const SizedBox(height: 20),
@@ -103,7 +103,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<StationRole>(
-              value: _role,
+              initialValue: _role,
               decoration: const InputDecoration(labelText: 'الوظيفة المطلوبة', prefixIcon: Icon(Icons.badge_outlined)),
               items: [for (final r in StationRole.picker) DropdownMenuItem(value: r, child: Text(r.labelAr))],
               onChanged: (r) => setState(() => _role = r ?? _role),

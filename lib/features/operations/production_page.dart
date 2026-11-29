@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -44,7 +44,7 @@ class _ProductionPageState extends ConsumerState<ProductionPage> with SingleTick
       ),
       bottomNavigationBar: const AppBottomNav(current: 2),
       body: Container(
-        decoration: const BoxDecoration(color: AppColors.lightGray, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+        decoration: BoxDecoration(color: AppColors.lightGray, borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
         child: Column(children: [
           Expanded(child: TabBarView(controller: _tabs, children: [_PoursTab(canWrite), _TicketsTab(canWrite)])),
           if (canWrite)
@@ -227,7 +227,7 @@ class _PourFormState extends ConsumerState<_PourForm> {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: DropdownButtonFormField<String>(
-            value: _customerId,
+            initialValue: _customerId,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'العميل'),
             items: [for (final c in customers) DropdownMenuItem(value: c.id, child: Text(c.s('name')))],
@@ -242,7 +242,7 @@ class _PourFormState extends ConsumerState<_PourForm> {
         appField(_price, 'سعر المتر (ج.م)', number: true),
         appField(_material, 'نوع المادة'),
         DropdownButtonFormField<String>(
-          value: _method,
+          initialValue: _method,
           decoration: const InputDecoration(labelText: 'طريقة الصب'),
           items: const [DropdownMenuItem(value: 'pump', child: Text('مضخة')), DropdownMenuItem(value: 'chute', child: Text('مزراب'))],
           onChanged: (v) => setState(() => _method = v ?? _method),
@@ -292,7 +292,7 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: DropdownButtonFormField<String>(
-            value: _pourId,
+            initialValue: _pourId,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'الصبة'),
             items: [for (final p in open) DropdownMenuItem(value: p.id, child: Text('${p.customerName} - ${p.site}', overflow: TextOverflow.ellipsis))],

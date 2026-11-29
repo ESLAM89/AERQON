@@ -1,11 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/util/fmt.dart';
-import '../../core/widgets/app_widgets.dart';
 
 /// Shows a dialog with one button per status and returns the chosen status key.
 Future<String?> _pickStatus(BuildContext context, String title, Map<String, String> options, String current) =>
