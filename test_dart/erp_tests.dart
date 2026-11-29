@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import '../lib/core/export/branded_pdf.dart';
 import '../lib/core/export/export_table.dart';
+import '../lib/features/lab/domain/cube.dart';
 import '../lib/features/banking/domain/reconcile.dart';
 import '../lib/features/einvoice/domain/tax.dart';
 
@@ -142,6 +144,36 @@ Future<void> main() async {
   final pdf = await toPdf(table, regular: reg, bold: bold);
   check('pdf header', utf8.decode(pdf.sublist(0, 5), allowMalformed: true) == '%PDF-');
   check('file stem keeps Arabic', table.fileStem.startsWith('العملاء_'));
+
+  // ---------------- cube test report (numbers from the Masaya sheet of 19-Oct-2026)
+  const calc = CubeCalc();
+  check('cube strength 882 kN -> 399.5', calc.strength(882) == 399.5);
+  check('cube strength 1097 kN -> 496.9', calc.strength(1097) == 496.9);
+  check('cube strength 798 kN -> 361.5', calc.strength(798) == 361.5);
+  check('unit weight 7953 g -> 2.36', calc.unitWeight(7953) == 2.36);
+  final cubes = [
+    for (final (w, k) in [(7953.0, 882.0), (7999.0, 1097.0), (8031.0, 845.0), (8065.0, 798.0), (8070.0, 997.0)])
+      CubeSample(id: '${w.toInt()}', weightG: w, readingKn: k),
+  ];
+  check('average of the five cubes = 418.5', calc.average(cubes) == 418.5);
+  check('percentage 426.4 / 300 = 142.1%', calc.percentage(426.4, 300) == 142.1);
+  check('age 17-Sep -> 19-Oct = 32 days', cubeAge(DateTime(2026, 9, 17), DateTime(2026, 10, 19)) == 32);
+  check('lab date format', labDate(DateTime(2026, 10, 19)) == '19-Oct-2026');
+  check('cube json round trip', CubeSample.fromJson(cubes.first.toJson()).readingKn == 882);
+
+  const brand = Branding(name: 'مسايا للخرسانة الجاهزة', nameEn: 'Masaya', address: '10th of Ramadan City,\nDevelopers Zone', phones: '01022250472', email: 'x@y.com', labStampText: 'مسايا كونكريت');
+  final rep = await cubeReportPdf(
+      CubeReportDoc(number: 'CR-1', testDate: DateTime(2026, 10, 19), castDate: DateTime(2026, 9, 21), cubes: cubes, grade: 300, mixStrength: 300, project: 'مصنع القناوي', element: 'أعمدة عنبر الإنتاج', managerName: 'Mohamed Hessen'),
+      brand, regular: reg, bold: bold);
+  check('cube report pdf', utf8.decode(rep.sublist(0, 5), allowMalformed: true) == '%PDF-');
+  final qt = await quotationPdf(
+      QuotationDoc(number: 'QT-1', date: DateTime(2026, 11, 9), customer: 'مقاولات النيل', signerName: 'عمرو علاء',
+          rows: const [QuotationRow(180, 250, 2100), QuotationRow(200, 300, 2300), QuotationRow(250, 350, 2500), QuotationRow(300, 400, 2700)]),
+      brand, regular: reg, bold: bold);
+  check('quotation pdf', utf8.decode(qt.sublist(0, 5), allowMalformed: true) == '%PDF-');
+  check('9 default quotation notes', kQuotationNotes.length == 9);
+  File('/tmp/claude-0/-home-user-AERQON/a94c85d3-b615-5c15-b4fb-08e992f5a46d/scratchpad/quotation.pdf').writeAsBytesSync(qt);
+  File('/tmp/claude-0/-home-user-AERQON/a94c85d3-b615-5c15-b4fb-08e992f5a46d/scratchpad/cube.pdf').writeAsBytesSync(rep);
 
   print(fails == 0 ? 'ALL PASSED' : '$fails FAILED');
   if (fails > 0) exit(1);

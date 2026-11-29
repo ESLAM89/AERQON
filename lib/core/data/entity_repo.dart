@@ -224,6 +224,22 @@ class EntityRepo {
 
   Future<void> update(String c, String id, Map<String, dynamic> d) => softWait(col(c).doc(id).update(d));
 
+  /// Creates (id == null) or merges into an editable document; returns its id.
+  Future<String> save(String c, String? id, Map<String, dynamic> data) async {
+    final ref = id == null ? col(c).doc() : col(c).doc(id);
+    await softWait(id == null
+        ? ref.set(_stamp(data, c))
+        : ref.set({...data, 'updatedAt': FieldValue.serverTimestamp(), 'updatedBy': uid}, SetOptions(merge: true)));
+    return ref.id;
+  }
+
+  /// Short document number: {prefix}-{yyMM}-{5 chars}, unique without a server counter (offline safe).
+  String newNumber(String prefix) {
+    final now = DateTime.now();
+    final id = col('meta').doc().id.substring(0, 5).toUpperCase();
+    return '$prefix-${now.year % 100}${now.month.toString().padLeft(2, '0')}-$id';
+  }
+
   Future<void> addTreasury(
       {required bool isIn,
       required String statement,

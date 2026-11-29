@@ -27,13 +27,14 @@ class ModuleCategory {
 const kCategories = <ModuleCategory>[
   ModuleCategory('sales', 'المبيعات والعملاء', Icons.storefront_rounded, AppColors.primaryBright, [
     AppModule('العملاء', Icons.groups_rounded, '/customers', 'customers', keywords: 'كشف حساب تحصيل'),
-    AppModule('عروض الأسعار', Icons.request_quote_rounded, '/quotations', 'quotations'),
+    AppModule('عروض الأسعار', Icons.request_quote_rounded, '/quotations', 'quotations', keywords: 'ختم عرض سعر'),
     AppModule('فواتير المبيعات', Icons.receipt_long_rounded, '/invoices', 'invoices', keywords: 'فاتورة ضريبية الكترونية ETA'),
   ]),
   ModuleCategory('production', 'الإنتاج والجودة', Icons.factory_rounded, AppColors.accent, [
     AppModule('الإنتاج والصبات', Icons.precision_manufacturing_rounded, '/execution', 'execution', keywords: 'بون رحلات'),
     AppModule('حجوزات المضخات', Icons.water_rounded, '/pumps', 'pumps'),
     AppModule('فحوصات المكعبات', Icons.science_rounded, '/lab', 'lab', keywords: 'معمل'),
+    AppModule('تقارير التكسير', Icons.assignment_turned_in_rounded, '/lab/reports', 'lab', keywords: 'مكعبات ختم المعمل تقرير'),
     AppModule('الخلطات', Icons.layers_rounded, '/mixes', 'lab', keywords: 'تصميم'),
   ]),
   ModuleCategory('supply', 'المشتريات والمخازن', Icons.warehouse_rounded, AppColors.teal, [

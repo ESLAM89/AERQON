@@ -5,7 +5,6 @@ import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/license/license.dart';
-import '../../core/util/fmt.dart';
 
 /// Shows a dialog with one button per status and returns the chosen status key.
 Future<String?> _pickStatus(BuildContext context, String title, Map<String, String> options, String current) =>
@@ -74,18 +73,6 @@ class ChequesPage extends ConsumerWidget {
             bank = banks.where((b) => b.id == pick).firstOrNull;
           }
           await repo.settleCheque(d, bankAccount: bank);
-        },
-      );
-}
-
-class QuotationsPage extends ConsumerWidget {
-  const QuotationsPage({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => EntityPage(
-        quotationDef,
-        onTap: (d) async {
-          final s = await _pickStatus(context, 'عرض ${d.s('customerName')} - ${money(d.n('qty') * d.n('unitPrice'))} ج.م', quoteStatusAr, d.s('status'));
-          if (s != null) await ref.read(entityRepoProvider).update('quotations', d.id, {'status': s});
         },
       );
 }

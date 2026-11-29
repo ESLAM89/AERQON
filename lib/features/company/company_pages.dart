@@ -8,6 +8,7 @@ import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/data/write_util.dart';
+import '../../core/export/branding_provider.dart';
 import '../../core/license/license.dart';
 import '../../core/tenant/branch_scope.dart';
 import '../../core/theme/app_colors.dart';
@@ -38,6 +39,14 @@ class _CompanyPageState extends ConsumerState<CompanyPage> {
     ('invoicePrefix', 'بادئة أرقام الفواتير (مثال INV)', true),
     ('defaultItemCode', 'كود الصنف الافتراضي للخرسانة (EGS)', true),
     ('etaGatewayUrl', 'رابط بوابة التوقيع والإرسال (https://...)', true),
+    // letterhead & stamps (index 14..)
+    ('nameEn', 'اسم الشركة بالإنجليزية (يظهر في الترويسة إن لم يوجد شعار)', true),
+    ('tagline', 'الشعار النصي تحت الاسم (مثال FOR READY-MIX CONCRETE)', true),
+    ('addressLines', 'العنوان في الترويسة (كل سطر في سطر)', false),
+    ('companyStampText', 'نص الختم الإلكتروني للشركة (إن لم ترفع صورة الختم)', false),
+    ('labStampText', 'نص ختم المعمل (إن لم ترفع صورة الختم)', false),
+    ('gmName', 'اسم المدير العام (يوقّع عروض الأسعار)', false),
+    ('qcManagerName', 'اسم مدير الجودة / المعمل (يوقّع تقارير التكسير)', false),
   ];
   final _c = {for (final f in _fields) f.$1: TextEditingController()};
   double _vat = 14;
@@ -103,6 +112,7 @@ class _CompanyPageState extends ConsumerState<CompanyPage> {
           child: TextFormField(
             controller: _c[f.$1],
             textDirection: f.$3 ? TextDirection.ltr : null,
+            maxLines: f.$1 == 'addressLines' ? 3 : 1,
             decoration: InputDecoration(labelText: f.$2),
             validator: (v) => _check(f.$1, v),
           ),
@@ -129,6 +139,15 @@ class _CompanyPageState extends ConsumerState<CompanyPage> {
                 selected: {_vat},
                 onSelectionChanged: (s) => setState(() => _vat = s.first),
               ),
+            ]),
+          ),
+          const SectionTitle('الترويسة والأختام الإلكترونية'),
+          Panel(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final f in _fields.skip(14)) field(f),
+              for (final k in kBrandImages.keys) _BrandImageTile(k),
+              Text('تظهر الصور في عروض الأسعار وتقارير التكسير والفواتير. استخدم PNG بخلفية شفافة (أقل من 250 كيلوبايت). '
+                  'بدون صورة يُرسم ختم بالنص المكتوب أعلاه.', style: TextStyle(fontSize: 12, color: AppColors.muted, height: 1.6)),
             ]),
           ),
           if (lic.has('einvoice')) ...[
@@ -224,6 +243,39 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               onTap: () => launchUrl(Uri.parse(d.s('url')), mode: LaunchMode.externalApplication),
             ),
           ),
+      ]),
+    );
+  }
+}
+
+class _BrandImageTile extends ConsumerWidget {
+  const _BrandImageTile(this.kind);
+  final String kind;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final img = ref.watch(brandImageProvider(kind));
+    final repo = ref.read(entityRepoProvider);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(children: [
+        Container(
+          width: 84,
+          height: 56,
+          decoration: BoxDecoration(color: Colors.white, border: Border.all(color: AppColors.border), borderRadius: BorderRadius.circular(8)),
+          child: img == null ? Icon(Icons.image_outlined, color: AppColors.faint) : Image.memory(img, fit: BoxFit.contain),
+        ),
+        const SizedBox(width: 12),
+        Expanded(child: Text(kBrandImages[kind]!, style: const TextStyle(fontWeight: FontWeight.w700))),
+        TextButton(
+          onPressed: () async {
+            final err = await pickBrandImage(repo, kind);
+            if (err != null && context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(err), backgroundColor: AppColors.danger));
+            }
+          },
+          child: Text(img == null ? 'رفع' : 'تغيير'),
+        ),
+        if (img != null) IconButton(onPressed: () => removeBrandImage(repo, kind), icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger)),
       ]),
     );
   }

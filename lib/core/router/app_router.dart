@@ -17,6 +17,8 @@ import '../../features/hr/hr_pages.dart';
 import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
 import '../../features/home/apps_page.dart';
+import '../../features/lab/cube_report_pages.dart';
+import '../../features/sales/quotation_pages.dart';
 import '../../features/banking/presentation/banks_pages.dart';
 import '../../features/company/company_pages.dart';
 import '../../features/einvoice/presentation/invoices_pages.dart';
@@ -164,6 +166,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/expenses', () => const ExpensesPage()),
       r('/cheques', () => const ChequesPage()),
       r('/quotations', () => const QuotationsPage()),
+      r('/quotations/new', () => const QuotationEditorPage()),
+      rp('/quotations/:id', (id) => QuotationEditorPage(id: id)),
+      r('/lab/reports', () => const CubeReportsPage()),
+      r('/lab/reports/new', () => const CubeReportEditorPage()),
+      rp('/lab/reports/:id', (id) => CubeReportEditorPage(id: id)),
       r('/lab', () => const LabPage()),
       r('/mixes', () => const MixesPage()),
       r('/pumps', () => const PumpsPage()),

@@ -53,7 +53,7 @@ service cloud.firestore {
         || (c == 'documents' && roleIn(t, ['manager', 'generalManager', 'accountant', 'reports']))
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodRead(t))
-        || (c in ['concreteTests', 'mixDesigns'] && feat(t, 'qc')
+        || (c in ['concreteTests', 'mixDesigns', 'cubeReports'] && feat(t, 'qc')
             && roleIn(t, ['manager', 'generalManager', 'lab', 'qualityManager', 'accountant', 'reports']))
         || (c == 'recommendations' && feat(t, 'intelligence') && roleIn(t, ['manager', 'generalManager', 'accountant', 'reports']))
         // read-only analytics: the reports job may read the data the analysis needs
@@ -79,7 +79,7 @@ service cloud.firestore {
         || (c == 'documents' && isMember(t) && request.resource.data.createdBy == request.auth.uid)
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodWrite(t))
-        || (c in ['concreteTests', 'mixDesigns'] && feat(t, 'qc')
+        || (c in ['concreteTests', 'mixDesigns', 'cubeReports'] && feat(t, 'qc')
             && roleIn(t, ['manager', 'generalManager', 'lab', 'qualityManager']))
         || (c == 'recommendations' && feat(t, 'intelligence') && roleIn(t, ['manager', 'generalManager']))
         || (c in ['employees', 'attendance', 'leaves', 'advances', 'salaryPayments'] && fin(t) && feat(t, 'hr'))
