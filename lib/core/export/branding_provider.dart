@@ -45,13 +45,14 @@ final brandingProvider = Provider<Branding>((ref) {
 
 /// Picks a PNG / JPG and saves it. Returns an Arabic error, or null on success / cancel.
 Future<String?> pickBrandImage(EntityRepo repo, String kind) async {
-  final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['png', 'jpg', 'jpeg'], withData: true);
-  final f = res?.files.firstOrNull;
-  if (f?.bytes == null) return null;
-  if (f!.bytes!.length > kMaxImageBytes) {
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['png', 'jpg', 'jpeg']);
+  final f = picked.firstOrNull;
+  if (f == null) return null;
+  final bytes = await f.readAsBytes();
+  if (bytes.length > kMaxImageBytes) {
     return 'الصورة أكبر من ${kMaxImageBytes ~/ 1024} كيلوبايت. استخدم صورة PNG أصغر (يفضل خلفية شفافة وعرض 600 بكسل).';
   }
-  await softWait(repo.col('settings').doc('brand_$kind').set({'data': base64Encode(f.bytes!), 'name': f.name, 'updatedBy': repo.uid}));
+  await softWait(repo.col('settings').doc('brand_$kind').set({'data': base64Encode(bytes), 'name': f.name, 'updatedBy': repo.uid}));
   return null;
 }
 

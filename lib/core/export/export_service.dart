@@ -76,13 +76,13 @@ class ExportService {
 
   static Future<void> share(ExportFile f) async {
     if (kIsWeb) {
-      await Share.shareXFiles([XFile.fromData(f.bytes, name: f.name, mimeType: f.mime)]);
+      await SharePlus.instance.share(ShareParams(files: [XFile.fromData(f.bytes, name: f.name, mimeType: f.mime)], fileNameOverrides: [f.name]));
       return;
     }
     final dir = await getTemporaryDirectory();
     final file = File('${dir.path}/${f.name}');
     await file.writeAsBytes(f.bytes);
-    await Share.shareXFiles([XFile(file.path, mimeType: f.mime)], subject: f.name);
+    await SharePlus.instance.share(ShareParams(files: [XFile(file.path, mimeType: f.mime)], subject: f.name));
   }
 
   static const _driveScope = 'https://www.googleapis.com/auth/drive.file';

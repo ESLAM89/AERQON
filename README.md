@@ -15,6 +15,12 @@ flutter run
 Android: set `android:label="AERQON"` in `AndroidManifest.xml`, `minSdkVersion 23`.
 Auth: enable Email/Password and Google in Firebase Console (add SHA-1 for Google).
 
+## Windows / Android build tips
+* Flutter **3.47+** is required (`material_ui`).
+* Project on a different drive than the Flutter / pub cache (e.g. `D:`): if Kotlin fails with
+  "Could not close incremental caches" or "Failed connecting to the daemon", add to `android/gradle.properties`:
+  `kotlin.incremental=false` and `kotlin.compiler.execution.strategy=in-process`, then `cd android; .\gradlew --stop; cd ..; flutter clean`.
+
 ## Offline & sync
 Firestore persistence is on; every save is a batched write that is queued locally and synced when the
 network returns. The sync badge shows synced / syncing / offline. Owners can export a JSON backup

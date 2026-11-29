@@ -39,5 +39,5 @@ Future<void> exportBackup(String tenantId, String stationName) async {
   final stamp = DateTime.now().toIso8601String().substring(0, 10);
   final f = File('${dir.path}/aerqon_backup_$stamp.json');
   await f.writeAsString(const JsonEncoder.withIndent(' ').convert(out));
-  await Share.shareXFiles([XFile(f.path)], text: 'نسخة احتياطية AERQON - $stationName');
+  await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], text: 'نسخة احتياطية AERQON - $stationName'));
 }

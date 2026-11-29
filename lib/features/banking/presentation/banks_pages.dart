@@ -299,11 +299,12 @@ class _TransferSheetState extends ConsumerState<TransferSheet> {
 /// Pick a CSV / Excel bank statement, parse it and save its lines for reconciliation.
 Future<void> importStatement(BuildContext context, WidgetRef ref, Doc account) async {
   final messenger = ScaffoldMessenger.of(context);
-  final res = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['csv', 'xlsx', 'txt'], withData: true);
-  final file = res?.files.firstOrNull;
-  if (file == null || file.bytes == null) return;
-  final ext = (file.extension ?? '').toLowerCase();
-  final rows = ext == 'xlsx' ? excelRows(file.bytes!) : parseCsv(utf8.decode(file.bytes!, allowMalformed: true));
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['csv', 'xlsx', 'txt']);
+  final file = picked.firstOrNull;
+  if (file == null) return;
+  final bytes = await file.readAsBytes();
+  final ext = (file.extension ?? '').toLowerCase().replaceAll('.', '');
+  final rows = ext == 'xlsx' ? excelRows(bytes) : parseCsv(utf8.decode(bytes, allowMalformed: true));
   final parsed = parseStatement(rows);
   if (parsed.error != null) {
     messenger.showSnackBar(SnackBar(content: Text(parsed.error!), backgroundColor: AppColors.danger));
