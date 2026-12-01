@@ -46,6 +46,8 @@ const kCategories = <ModuleCategory>[
     AppModule('البنوك والحسابات', Icons.account_balance_rounded, '/banks', 'banks', keywords: 'ايداع تحويل تسوية كشف'),
     AppModule('المصروفات', Icons.payments_rounded, '/expenses', 'expenses'),
     AppModule('الشيكات', Icons.money_rounded, '/cheques', 'cheques'),
+    AppModule('مراجعة واعتماد التعديلات', Icons.fact_check_rounded, '/approvals', 'approvals', keywords: 'تعديل حركة محاسب قانوني مدير مالي'),
+    AppModule('ملخص حسابات اليوم', Icons.summarize_rounded, '/daily-summary', 'dailySummary', keywords: 'يومي تقرير'),
   ]),
   ModuleCategory('tax', 'الضرائب والفاتورة الإلكترونية', Icons.gavel_rounded, AppColors.pink, [
     AppModule('الفواتير الإلكترونية', Icons.qr_code_2_rounded, '/invoices?eta=1', 'invoices', keywords: 'ETA منظومة'),

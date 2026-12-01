@@ -14,6 +14,7 @@ import '../../../core/export/export_table.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/util/fmt.dart';
 import '../../../core/widgets/app_widgets.dart';
+import '../../audit/change_requests.dart';
 import '../domain/reconcile.dart';
 
 double _balance(Doc a) => a.n('openingBalance') + a.n('balance');
@@ -154,6 +155,7 @@ class BankAccountPage extends ConsumerWidget {
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
+              onLongPress: () => requestEdit(context, ref, 'bankTx', t),
               title: Text(t.s('statement'), style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.ink)),
               subtitle: Text([dateStr(t.data['date']), if (t.s('person').isNotEmpty) t.s('person'), if (t.s('reference').isNotEmpty) 'مرجع ${t.s('reference')}'].join(' - '),
                   style: TextStyle(fontSize: 12, color: AppColors.muted)),

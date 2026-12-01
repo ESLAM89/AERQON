@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/data/auth_repository.dart';
+import '../../features/notifications/notifications.dart';
 import '../data/entity_repo.dart';
 import '../data/sync_status.dart';
 import '../license/license.dart';
@@ -193,7 +194,7 @@ class NavyScaffold extends StatelessWidget {
     final scaffold = Scaffold(
       appBar: AppBar(
         title: Text(title),
-        actions: [...actions, const SizedBox(width: 4), const BranchSwitcher(dense: true), const SizedBox(width: 8)],
+        actions: [...actions, const NotificationBell(), const BranchSwitcher(dense: true), const SizedBox(width: 8)],
       ),
       floatingActionButton: fab,
       bottomNavigationBar: tab == null || wide ? null : AppBottomNav(current: tab!),

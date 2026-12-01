@@ -24,6 +24,8 @@ enum StationRole {
   lab('معمل', RoleCategory.quality, Icons.science_rounded),
   qualityManager('جودة', RoleCategory.quality, Icons.verified_user_rounded),
   accountant('مالي', RoleCategory.finance, Icons.calculate_rounded),
+  financeManager('مدير مالي', RoleCategory.finance, Icons.account_balance_rounded),
+  auditor('محاسب قانوني / مراجع', RoleCategory.finance, Icons.fact_check_rounded),
   storekeeper('مخزن', RoleCategory.supply, Icons.inventory_2_rounded),
   reports('تقارير وتحليل', RoleCategory.support, Icons.pie_chart_rounded),
   support('دعم فني', RoleCategory.support, Icons.headset_mic_rounded),
@@ -38,7 +40,9 @@ enum StationRole {
       StationRole.values.firstWhere((r) => r.name == v, orElse: () => StationRole.viewer);
 
   /// Roles shown in the "choose your job" screen.
-  static const picker = [generalManager, manager, execution, operations, fleet, lab, qualityManager, accountant, storekeeper, reports, support];
+  static const picker = [
+    generalManager, manager, execution, operations, fleet, lab, qualityManager, accountant, financeManager, auditor, storekeeper, reports, support,
+  ];
 
   /// [roles] grouped by department, departments in declaration order, empty ones skipped.
   static List<(RoleCategory, List<StationRole>)> grouped([Iterable<StationRole> roles = StationRole.values]) => [
@@ -47,6 +51,12 @@ enum StationRole {
       ];
 
   bool get isOwnerLevel => this == manager || this == generalManager;
+
+  /// Finance roles that may approve edits to financial records (four-eyes review).
+  bool get canApproveFinance => isOwnerLevel || this == financeManager || this == auditor;
+
+  /// Station manager level: approves stock counts and issues work orders.
+  bool get isStationManager => isOwnerLevel;
   bool get canWriteProduction => isOwnerLevel || this == execution || this == operations;
 
   /// UI access. The REAL enforcement is in firestore.rules; keep both in sync.
@@ -54,24 +64,28 @@ enum StationRole {
 }
 
 const _access = <String, Set<StationRole>>{
-  'execution': {StationRole.execution, StationRole.operations, StationRole.fleet, StationRole.reports, StationRole.accountant},
-  'customers': {StationRole.accountant},
-  'suppliers': {StationRole.accountant, StationRole.storekeeper},
-  'treasury': {StationRole.accountant},
-  'banks': {StationRole.accountant},
-  'invoices': {StationRole.accountant},
-  'tax': {StationRole.accountant},
-  'warehouse': {StationRole.storekeeper, StationRole.accountant, StationRole.operations},
-  'equipment': {StationRole.operations, StationRole.fleet, StationRole.accountant},
-  'hr': {StationRole.accountant},
+  'execution': {StationRole.execution, StationRole.operations, StationRole.fleet, StationRole.reports, StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'customers': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'suppliers': {StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.storekeeper},
+  'treasury': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'banks': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'invoices': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'tax': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'warehouse': {StationRole.storekeeper, StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.operations},
+  'equipment': {StationRole.operations, StationRole.fleet, StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'hr': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
   'users': {},
-  'company': {StationRole.accountant},
-  'expenses': {StationRole.accountant},
-  'cheques': {StationRole.accountant},
-  'quotations': {StationRole.accountant, StationRole.execution},
+  'company': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'expenses': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'cheques': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'quotations': {StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.execution},
   'lab': {StationRole.lab, StationRole.qualityManager},
   'pumps': {StationRole.execution, StationRole.operations, StationRole.fleet},
-  'reports': {StationRole.accountant, StationRole.reports},
-  'intelligence': {StationRole.accountant, StationRole.reports},
-  'documents': {StationRole.accountant, StationRole.reports},
+  'reports': {StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.reports},
+  'intelligence': {StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.reports},
+  'documents': {StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.reports},
+  'approvals': {StationRole.financeManager, StationRole.auditor, StationRole.accountant},
+  'workOrders': {StationRole.execution, StationRole.operations},
+  'stockCount': {StationRole.storekeeper, StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'dailySummary': {StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.reports},
 };

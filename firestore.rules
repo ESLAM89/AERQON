@@ -38,7 +38,9 @@ service cloud.firestore {
     }
 
     function owner(t)     { return roleIn(t, ['manager', 'generalManager']); }
-    function fin(t)       { return roleIn(t, ['manager', 'generalManager', 'accountant']); }
+    function fin(t)       { return roleIn(t, ['manager', 'generalManager', 'accountant', 'financeManager', 'auditor']); }
+    // may approve corrections to financial records (four-eyes review)
+    function approver(t)  { return roleIn(t, ['manager', 'generalManager', 'financeManager', 'auditor']); }
     function prodRead(t)  { return roleIn(t, ['manager', 'generalManager', 'execution', 'operations', 'fleet', 'accountant', 'reports']); }
     function prodWrite(t) { return licensed(t) && roleIn(t, ['manager', 'generalManager', 'execution', 'operations']); }
 
@@ -111,7 +113,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['email', 'displayName', 'requestedRole', 'createdAt', 'lastLoginAt'])
         && (!('requestedRole' in request.resource.data)
             || request.resource.data.requestedRole in ['generalManager', 'manager', 'lab', 'operations',
-               'storekeeper', 'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution']);
+               'storekeeper', 'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution',
+               'financeManager', 'auditor']);
       allow delete: if false;
     }
 
@@ -155,7 +158,8 @@ service cloud.firestore {
         && getAfter(/databases/$(db)/documents/stations/$(t)).data.ownerUid == uid;
       allow create, update: if owner(t) && licensed(t) && request.resource.data.uid == uid
         && request.resource.data.role in ['generalManager', 'manager', 'lab', 'operations', 'storekeeper',
-             'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution', 'viewer'];
+             'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution', 'viewer',
+             'financeManager', 'auditor'];
       allow delete: if false;
     }
 
@@ -193,6 +197,29 @@ service cloud.firestore {
       allow read: if roleIn(t, ['execution', 'operations']);
       allow update: if prodWrite(t)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalSales']);
+    }
+
+    // In-app notifications: any member reads them and may only add himself to readBy.
+    // A user asking to join (not a member yet) may announce his own request to the managers.
+    match /stations/{t}/notifications/{id} {
+      allow read: if isMember(t);
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid
+        && (isMember(t) || (request.resource.data.type == 'joinRequest'
+            && exists(/databases/$(db)/documents/stations/$(t)/joinRequests/$(request.auth.uid))));
+      allow update: if isMember(t) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']);
+      allow delete: if false;
+    }
+
+    // Corrections to financial records: finance staff ask, a different approver decides.
+    match /stations/{t}/changeRequests/{id} {
+      allow read: if fin(t);
+      allow create: if licensed(t) && fin(t) && request.resource.data.requestedBy == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if licensed(t) && approver(t) && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.decidedBy == request.auth.uid
+        && (resource.data.requestedBy != request.auth.uid || roleIn(t, ['generalManager']));
+      allow delete: if false;
     }
 
     // Everything else in a station, by group. Deleting is never allowed (use active=false / reversing entries).

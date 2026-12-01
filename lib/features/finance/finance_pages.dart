@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/attachments/attachments.dart';
+import '../audit/change_requests.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/export/export_service.dart';
 import '../../core/export/export_table.dart';
@@ -32,10 +33,11 @@ class SuppliersPage extends StatelessWidget {
 }
 
 class LedgerRow {
-  LedgerRow(this.date, this.label, this.debit, this.credit);
+  LedgerRow(this.date, this.label, this.debit, this.credit, {this.source});
   final DateTime date;
   final String label;
   final double debit, credit; // debit increases the balance, credit reduces it
+  final (String, Doc)? source; // editable financial record behind this row
 }
 
 /// Account statement as an export table (running balance included).
@@ -71,12 +73,12 @@ class _Sum extends StatelessWidget {
       );
 }
 
-class _Ledger extends StatelessWidget {
+class _Ledger extends ConsumerWidget {
   const _Ledger(this.opening, this.rows);
   final double opening;
   final List<LedgerRow> rows;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final sorted = [...rows]..sort((a, b) => a.date.compareTo(b.date));
     var run = opening;
     final tiles = <Widget>[];
@@ -89,6 +91,7 @@ class _Ledger extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           title: Text(r.label, style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(dateStr(r.date)),
+          onLongPress: r.source == null ? null : () => requestEdit(context, ref, r.source!.$1, r.source!.$2),
           trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(r.debit > 0 ? '+ ${money(r.debit)}' : '- ${money(r.credit)}',
                 style: TextStyle(fontWeight: FontWeight.w800, color: r.debit > 0 ? AppColors.warning : AppColors.success)),
@@ -124,7 +127,8 @@ class CustomerDetailPage extends ConsumerWidget {
             'بون ${t.s('ticketNo')} - ${money(t.n('qty'))} م³ × ${money(t.n('unitPrice'))}', t.n('qty') * t.n('unitPrice'), 0),
       for (final p in pays)
         LedgerRow(p.d('date') ?? DateTime.now(),
-            'دفعة ${_methodAr(p.s('method'))}${p.s('notes').isEmpty ? '' : ' - ${p.s('notes')}'}', 0, p.n('amount')),
+            'دفعة ${_methodAr(p.s('method'))}${p.s('notes').isEmpty ? '' : ' - ${p.s('notes')}'}', 0, p.n('amount'),
+            source: ('customerPayments', p)),
       // issued invoices: only the part not already billed through tickets (taxes, manual lines)
       for (final i in invs)
         if (i.s('status') == 'issued' && i.n('receivableDelta') != 0)
@@ -152,7 +156,7 @@ class CustomerDetailPage extends ConsumerWidget {
           _Sum('المتبقي', money(opening + sales - paid), AppColors.danger),
         ]),
         Panel(child: Text('الكميات: ${money(qty)} م³ في ${tickets.length} بون${c.s('project').isEmpty ? '' : ' - ${c.s('project')}'}')),
-        const SectionTitle('كشف الحساب'),
+        SectionTitle('كشف الحساب', trailing: Text('اضغط مطولاً على حركة لتعديلها', style: TextStyle(fontSize: 11, color: AppColors.muted))),
         _Ledger(opening, rows),
       ]),
     );
@@ -257,7 +261,7 @@ class SupplierDetailPage extends ConsumerWidget {
             '${b.s('materialName')} - ${money(b.n('qty'))} ${b.s('unit')} × ${money(b.n('unitPrice'))}${b.n('vat') > 0 ? ' + ض.ق.م ${money(b.n('vat'))}' : ''}',
             b.n('total'), 0),
       for (final p in pays)
-        LedgerRow(p.d('date') ?? DateTime.now(), 'سداد ${_methodAr(p.s('method'))}', 0, p.n('amount')),
+        LedgerRow(p.d('date') ?? DateTime.now(), 'سداد ${_methodAr(p.s('method'))}', 0, p.n('amount'), source: ('supplierPayments', p)),
     ];
     final total = rows.fold<double>(0, (a, r) => a + r.debit);
     final paid = rows.fold<double>(0, (a, r) => a + r.credit);
@@ -284,7 +288,7 @@ class SupplierDetailPage extends ConsumerWidget {
           const SizedBox(width: 10),
           _Sum('المتبقي له', money(opening + total - paid), AppColors.danger),
         ]),
-        const SectionTitle('كشف الحساب'),
+        SectionTitle('كشف الحساب', trailing: Text('اضغط مطولاً على حركة لتعديلها', style: TextStyle(fontSize: 11, color: AppColors.muted))),
         _Ledger(opening, rows),
       ]),
     );
@@ -532,6 +536,7 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
               child: ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
+                onLongPress: () => requestEdit(context, ref, 'treasury', today[i]),
                 title: Text(today[i].s('statement'), style: const TextStyle(fontWeight: FontWeight.w800)),
                 subtitle: Text([
                   if (today[i].s('person').isNotEmpty) '${today[i].s('type') == 'in' ? 'الدافع' : 'المستلم'}: ${today[i].s('person')}',

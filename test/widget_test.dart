@@ -1,30 +1,22 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+// Unit tests that run with `flutter test` (no Firebase needed).
+import 'package:aerqon/core/auth/roles.dart';
+import 'package:aerqon/features/einvoice/domain/tax.dart';
+import 'package:aerqon/features/lab/domain/cube.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
-
-import 'package:aerqon/main.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('invoice totals with VAT and withholding', () {
+    const line = InvoiceLine(description: 'C30', qty: 10, unitPrice: 1000, taxes: [TaxRule('T1', 'V009', 14, ''), TaxRule('T4', 'W002', 1, '')]);
+    expect(computeTotals([line]).totalAmount, 11300);
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  test('cube strength like the lab sheet', () {
+    expect(const CubeCalc().strength(882), 399.5);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('finance approvers and departments', () {
+    expect(StationRole.auditor.canApproveFinance, isTrue);
+    expect(StationRole.accountant.canApproveFinance, isFalse);
+    expect(StationRole.financeManager.category, RoleCategory.finance);
   });
 }

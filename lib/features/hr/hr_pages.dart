@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
+import '../audit/change_requests.dart';
 import '../../core/export/export_service.dart';
 import '../../core/export/export_table.dart';
 import '../../core/theme/app_colors.dart';
@@ -21,10 +22,10 @@ class EmployeesPage extends StatelessWidget {
       );
 }
 
-class AdvancesPage extends StatelessWidget {
+class AdvancesPage extends ConsumerWidget {
   const AdvancesPage({super.key});
   @override
-  Widget build(BuildContext context) => EntityPage(advanceDef);
+  Widget build(BuildContext context, WidgetRef ref) => EntityPage(advanceDef, onEdit: (d) => requestEdit(context, ref, 'advances', d));
 }
 
 class LeavesPage extends ConsumerWidget {

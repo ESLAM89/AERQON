@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/attachments/attachments.dart';
+import '../audit/change_requests.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
@@ -30,10 +31,10 @@ Future<String?> _pickStatus(BuildContext context, String title, Map<String, Stri
       ),
     );
 
-class ExpensesPage extends StatelessWidget {
+class ExpensesPage extends ConsumerWidget {
   const ExpensesPage({super.key});
   @override
-  Widget build(BuildContext context) => EntityPage(expenseDef);
+  Widget build(BuildContext context, WidgetRef ref) => EntityPage(expenseDef, onEdit: (d) => requestEdit(context, ref, 'expenses', d));
 }
 
 class ChequesPage extends ConsumerWidget {
@@ -41,6 +42,7 @@ class ChequesPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => EntityPage(
         chequeDef,
+        onEdit: (d) => requestEdit(context, ref, 'cheques', d),
         tabs: [
           ('الكل', (_) => true),
           ('معلّقة', (d) => d.s('status') == 'pending'),

@@ -17,6 +17,9 @@ import '../../features/hr/hr_pages.dart';
 import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
 import '../../features/home/apps_page.dart';
+import '../../features/audit/change_requests.dart';
+import '../../features/notifications/notifications.dart';
+import '../../features/reports/daily_summary_page.dart';
 import '../../features/lab/cube_report_pages.dart';
 import '../../features/sales/quotation_pages.dart';
 import '../../features/banking/presentation/banks_pages.dart';
@@ -71,6 +74,8 @@ const _moduleOf = {
   'branches': 'branches',
   'company': 'company',
   'documents': 'documents',
+  'approvals': 'approvals',
+  'daily-summary': 'dailySummary',
 };
 
 /// Keeps the branded splash on screen for a minimum time.
@@ -137,6 +142,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       r(Routes.dashboard, () => const DashboardPage()),
       r('/more', () => const MorePage()),
       r('/apps', () => const AppsPage()),
+      r('/notifications', () => const NotificationsPage()),
+      r('/approvals', () => const ApprovalsPage()),
+      r('/daily-summary', () => const DailySummaryPage()),
       r('/banks', () => const BanksPage()),
       rp('/banks/:id', (id) => BankAccountPage(id)),
       GoRoute(path: '/banks/:id/reconcile', builder: (_, s) => ReconcilePage(s.pathParameters['id']!)),

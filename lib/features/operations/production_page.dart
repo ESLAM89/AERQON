@@ -11,6 +11,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../auth/data/auth_repository.dart';
+import '../notifications/notifications.dart';
 import 'operations_repository.dart';
 
 class ProductionPage extends ConsumerStatefulWidget {
@@ -135,7 +136,18 @@ class _PoursTab extends ConsumerWidget {
                           Pill(p.status.labelAr, p.status == PourStatus.finished ? AppColors.success : (p.status == PourStatus.running ? AppColors.blue : AppColors.warning)),
                           if (canWrite)
                             PopupMenuButton<PourStatus>(
-                              onSelected: (s) => ref.read(operationsRepoProvider).setPourStatus(p.id, s),
+                              onSelected: (s) async {
+                                await ref.read(operationsRepoProvider).setPourStatus(p.id, s);
+                                if (s == PourStatus.finished) {
+                                  ref.read(notificationsRepoProvider).notify(
+                                        NotifType.pourFinished,
+                                        'انتهاء صبة ${p.customerName}',
+                                        '${p.site} - تم توريد ${money(p.deliveredQty)} من ${money(p.requiredQty)} م³',
+                                        route: '/execution',
+                                        roles: [...kManagers, 'accountant', 'financeManager', 'execution'],
+                                      );
+                                }
+                              },
                               itemBuilder: (_) => [for (final s in PourStatus.values) PopupMenuItem(value: s, child: Text(s.labelAr))],
                             ),
                         ]),

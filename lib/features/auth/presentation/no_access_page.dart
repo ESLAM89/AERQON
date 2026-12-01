@@ -93,6 +93,17 @@ class _NoAccessPageState extends ConsumerState<NoAccessPage> {
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
+      // tell the station managers (best effort)
+      FirebaseFirestore.instance.collection('stations').doc(code).collection('notifications').add({
+        'type': 'joinRequest',
+        'title': 'مستخدم جديد يطلب صلاحية دخول',
+        'body': '${u.displayName ?? ''} ${u.email ?? ''} - الوظيفة المطلوبة: ${StationRole.fromString(requestedRole).labelAr}',
+        'route': '/users',
+        'roles': ['manager', 'generalManager'],
+        'readBy': <String>[],
+        'createdAt': FieldValue.serverTimestamp(),
+        'createdBy': u.uid,
+      }).ignore();
       if (mounted) setState(() => _sent = true);
     } catch (e) {
       if (mounted) setState(() => _err = 'تعذر إرسال الطلب: $e');
