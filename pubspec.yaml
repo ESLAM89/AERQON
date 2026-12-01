@@ -32,6 +32,8 @@ dependencies:
   url_launcher: ^6.3.3
   file_picker: ^13.4.1
   crypto: ^3.0.8
+  image_picker: ^1.2.4
+  image: ^4.3.0
 dev_dependencies:
   flutter_test:
     sdk: flutter

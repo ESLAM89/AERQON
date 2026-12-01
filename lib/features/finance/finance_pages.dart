@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
+import '../../core/attachments/attachments.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/export/export_service.dart';
 import '../../core/export/export_table.dart';
@@ -299,34 +302,76 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
   final _qty = TextEditingController();
   final _price = TextEditingController();
   final _invNo = TextEditingController();
+  final _deliveryNo = TextEditingController();
+  final _truck = TextEditingController();
+  final _tare = TextEditingController();
+  final _gross = TextEditingController();
+  final _notes = TextEditingController();
   String? _mat;
   double _vat = 14;
+  bool _scale = true; // weighed on the weighbridge
   DateTime _date = DateTime.now();
+  Uint8List? _photo;
 
   @override
   void dispose() {
-    _qty.dispose();
-    _price.dispose();
-    _invNo.dispose();
+    for (final c in [_qty, _price, _invNo, _deliveryNo, _truck, _tare, _gross, _notes]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  double get _netKg => (parseNum(_gross.text) ?? 0) - (parseNum(_tare.text) ?? 0);
+
+  /// Net weight converted to the material's unit (ton / kg); other units are typed by hand.
+  void _syncQty(Doc? m) {
+    if (!_scale || m == null || _netKg <= 0) return;
+    final unit = m.s('unit');
+    if (unit == 'طن') _qty.text = (_netKg / 1000).toStringAsFixed(3);
+    if (unit == 'كجم') _qty.text = _netKg.toStringAsFixed(0);
+  }
+
+  Future<void> _save(List<Doc> mats) async {
+    if (_scale && _netKg <= 0) throw 'الوزن المحمّل لازم يكون أكبر من الوزن الفارغ';
+    final repo = ref.read(entityRepoProvider);
+    final id = await repo.addPurchase(
+      supplier: widget.supplier,
+      material: mats.firstWhere((m) => m.id == _mat),
+      qty: parseNum(_qty.text)!,
+      unitPrice: parseNum(_price.text)!,
+      date: _date,
+      vatRate: _vat,
+      supplierInvoiceNo: _invNo.text.trim(),
+      extra: {
+        'deliveryNo': _deliveryNo.text.trim(),
+        'truckNo': _truck.text.trim(),
+        'notes': _notes.text.trim(),
+        if (_scale) 'tareKg': parseNum(_tare.text) ?? 0,
+        if (_scale) 'grossKg': parseNum(_gross.text) ?? 0,
+        if (_scale) 'netKg': _netKg,
+      },
+    );
+    if (_photo != null) await ref.read(attachmentsRepoProvider).add('purchases', id, _photo!, note: 'بون التوريد ${_deliveryNo.text.trim()}', kind: 'deliveryTicket');
   }
 
   @override
   Widget build(BuildContext context) {
     final mats = ref.watch(docsProvider('materials')).valueOrNull ?? const <Doc>[];
+    final mat = mats.where((m) => m.id == _mat).firstOrNull;
     final net = (parseNum(_qty.text) ?? 0) * (parseNum(_price.text) ?? 0);
     final total = net * (1 + _vat / 100);
+    Widget num(TextEditingController c, String label) => Expanded(
+          child: TextFormField(
+            controller: c,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: label, isDense: true),
+            onChanged: (_) => setState(() => _syncQty(mat)),
+            validator: (v) => _scale && (parseNum(v ?? '') ?? 0) <= 0 ? 'مطلوب' : null,
+          ),
+        );
     return SheetForm(
       title: 'توريد من ${widget.supplier.s('name')}',
-      onSave: () => ref.read(entityRepoProvider).addPurchase(
-            supplier: widget.supplier,
-            material: mats.firstWhere((m) => m.id == _mat),
-            qty: parseNum(_qty.text)!,
-            unitPrice: parseNum(_price.text)!,
-            date: _date,
-            vatRate: _vat,
-            supplierInvoiceNo: _invNo.text.trim(),
-          ),
+      onSave: () => _save(mats),
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -335,11 +380,34 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'نوع الخامة (من المخزن)'),
             items: [for (final m in mats) DropdownMenuItem(value: m.id, child: Text('${m.s('name')} (${m.s('unit')})'))],
-            onChanged: (v) => setState(() => _mat = v),
+            onChanged: (v) => setState(() {
+              _mat = v;
+              _syncQty(mats.where((m) => m.id == v).firstOrNull);
+            }),
             validator: (v) => v == null ? 'أضف الخامة من المخازن أولاً ثم اخترها' : null,
           ),
         ),
-        Focus(onFocusChange: (_) => setState(() {}), child: appField(_qty, 'الكمية', number: true)),
+        Row(children: [
+          Expanded(child: appField(_deliveryNo, 'رقم بون التوريد', required: false)),
+          const SizedBox(width: 10),
+          Expanded(child: appField(_truck, 'رقم السيارة', required: false)),
+        ]),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _scale,
+          onChanged: (v) => setState(() => _scale = v),
+          title: const Text('وزن بالميزان'),
+          subtitle: Text('الصافي = الوزن المحمّل − الوزن الفارغ', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        ),
+        if (_scale) ...[
+          Row(children: [num(_tare, 'الوزن فارغ (كجم)'), const SizedBox(width: 10), num(_gross, 'الوزن محمّل (كجم)')]),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text('صافي النقلة: ${money(_netKg)} كجم${mat?.s('unit') == 'طن' ? ' = ${(_netKg / 1000).toStringAsFixed(3)} طن' : ''}',
+                style: TextStyle(fontWeight: FontWeight.w800, color: _netKg > 0 ? AppColors.success : AppColors.danger)),
+          ),
+        ],
+        Focus(onFocusChange: (_) => setState(() {}), child: appField(_qty, 'الكمية ${mat == null ? '' : '(${mat.s('unit')})'}', number: true)),
         Focus(onFocusChange: (_) => setState(() {}), child: appField(_price, 'سعر الوحدة', number: true)),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -351,6 +419,25 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
         ),
         appField(_invNo, 'رقم فاتورة المورد (للإقرار الضريبي)', required: false),
         DateField(label: 'التاريخ', onChanged: (d) => _date = d),
+        appField(_notes, 'ملاحظات', required: false),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(children: [
+            if (_photo != null)
+              ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(_photo!, width: 64, height: 64, fit: BoxFit.cover)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final b = await pickPhoto(context);
+                  if (b != null) setState(() => _photo = b);
+                },
+                icon: const Icon(Icons.add_a_photo_rounded),
+                label: Text(_photo == null ? 'صورة بون التوريد' : 'تغيير الصورة'),
+              ),
+            ),
+          ]),
+        ),
         Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Text('الإجمالي شامل الضريبة: ${money(total)} ج.م - الكمية تُضاف لرصيد المخزن',

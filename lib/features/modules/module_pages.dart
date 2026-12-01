@@ -3,7 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
+import '../../core/attachments/attachments.dart';
 import '../../core/data/entity_repo.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/util/fmt.dart';
+import '../../core/widgets/app_widgets.dart';
 import '../../core/license/license.dart';
 
 /// Shows a dialog with one button per status and returns the chosen status key.
@@ -43,38 +47,94 @@ class ChequesPage extends ConsumerWidget {
           ('محصّلة', (d) => d.s('status') == 'collected'),
           ('مرتجعة', (d) => d.s('status') == 'returned'),
         ],
-        onTap: (d) async {
-          if (d.s('status') != 'pending') return;
-          final s = await _pickStatus(context, 'شيك ${d.s('number')}', {
-            'collected': 'تم التحصيل / الصرف (يُسجَّل في الخزينة)',
-            'returned': 'مرتجع',
-          }, d.s('status'));
-          if (s == null || !context.mounted) return;
-          final repo = ref.read(entityRepoProvider);
-          if (s == 'returned') {
-            await repo.update('cheques', d.id, {'status': 'returned'});
-            return;
-          }
-          // collected: choose where the money lands (cash treasury or a bank account)
-          final banks = ref.read(licenseProvider).has('banking') ? (ref.read(docsProvider('bankAccounts')).valueOrNull ?? const <Doc>[]) : const <Doc>[];
-          Doc? bank;
-          if (banks.isNotEmpty) {
-            final pick = await showDialog<String>(
-              context: context,
-              builder: (_) => SimpleDialog(
-                title: Text(d.s('kind') == 'in' ? 'إيداع الشيك في' : 'صرف الشيك من'),
-                children: [
-                  SimpleDialogOption(onPressed: () => Navigator.pop(context, ''), child: const Text('الخزينة النقدية')),
-                  for (final b in banks) SimpleDialogOption(onPressed: () => Navigator.pop(context, b.id), child: Text('${b.s('name')} - ${b.s('bank')}')),
-                ],
-              ),
-            );
-            if (pick == null) return;
-            bank = banks.where((b) => b.id == pick).firstOrNull;
-          }
-          await repo.settleCheque(d, bankAccount: bank);
-        },
+        onTap: (d) => showSheet(context, ChequeSheet(d.id)),
       );
+}
+
+/// Cheque details: notes, photos of the cheque, and collect / return actions.
+class ChequeSheet extends ConsumerStatefulWidget {
+  const ChequeSheet(this.id, {super.key});
+  final String id;
+  @override
+  ConsumerState<ChequeSheet> createState() => _ChequeSheetState();
+}
+
+class _ChequeSheetState extends ConsumerState<ChequeSheet> {
+  TextEditingController? _notes;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _notes?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _settle(Doc d) async {
+    final repo = ref.read(entityRepoProvider);
+    final banks = ref.read(licenseProvider).has('banking') ? (ref.read(docsProvider('bankAccounts')).valueOrNull ?? const <Doc>[]) : const <Doc>[];
+    Doc? bank;
+    if (banks.isNotEmpty) {
+      final pick = await showDialog<String>(
+        context: context,
+        builder: (_) => SimpleDialog(
+          title: Text(d.s('kind') == 'in' ? 'إيداع الشيك في' : 'صرف الشيك من'),
+          children: [
+            SimpleDialogOption(onPressed: () => Navigator.pop(context, ''), child: const Text('الخزينة النقدية')),
+            for (final b in banks) SimpleDialogOption(onPressed: () => Navigator.pop(context, b.id), child: Text('${b.s('name')} - ${b.s('bank')}')),
+          ],
+        ),
+      );
+      if (pick == null) return;
+      bank = banks.where((b) => b.id == pick).firstOrNull;
+    }
+    setState(() => _busy = true);
+    await repo.settleCheque(d, bankAccount: bank);
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = ref.watch(docProvider(('cheques', widget.id))).valueOrNull;
+    if (d == null) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
+    _notes ??= TextEditingController(text: d.s('notes'));
+    final pending = d.s('status') == 'pending';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text('شيك ${d.s('kind') == 'in' ? 'وارد' : 'صادر'} رقم ${d.s('number')}', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.ink)),
+      const SizedBox(height: 4),
+      Text('${d.s('party')} - ${d.s('bank')} - استحقاق ${dateStr(d.data['dueDate'])}', style: TextStyle(color: AppColors.muted)),
+      Text('${money(d.n('amount'))} ج.م - ${chequeStatusAr[d.s('status')] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+      const SizedBox(height: 12),
+      TextField(controller: _notes, maxLines: 3, decoration: const InputDecoration(labelText: 'ملاحظات')),
+      Align(
+        alignment: AlignmentDirectional.centerEnd,
+        child: TextButton(
+          onPressed: () async {
+            await ref.read(entityRepoProvider).update('cheques', d.id, {'notes': _notes!.text.trim()});
+            if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ الملاحظات')));
+          },
+          child: const Text('حفظ الملاحظات'),
+        ),
+      ),
+      AttachmentsPanel(collection: 'cheques', docId: d.id, title: 'صور الشيك'),
+      const SizedBox(height: 16),
+      if (pending)
+        Row(children: [
+          Expanded(child: PFilledButton(onPressed: _busy ? null : () => _settle(d), child: Text(d.s('kind') == 'in' ? 'تم التحصيل' : 'تم الصرف'))),
+          const SizedBox(width: 10),
+          Expanded(
+            child: POutlinedButton(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      await ref.read(entityRepoProvider).update('cheques', d.id, {'status': 'returned', 'notes': _notes!.text.trim()});
+                      if (context.mounted) Navigator.pop(context);
+                    },
+              child: const Text('مرتجع'),
+            ),
+          ),
+        ]),
+    ]);
+  }
 }
 
 class PumpsPage extends ConsumerWidget {

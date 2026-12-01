@@ -50,6 +50,7 @@ service cloud.firestore {
         || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
         || (c == 'invoices' && feat(t, 'einvoice') && roleIn(t, ['reports']))
         || (c in ['settings', 'branches'] && isMember(t))
+        || (c == 'attachments' && isMember(t))
         || (c == 'documents' && roleIn(t, ['manager', 'generalManager', 'accountant', 'reports']))
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodRead(t))
@@ -75,6 +76,9 @@ service cloud.firestore {
         || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
         || (c == 'settings' && fin(t))
         || (c == 'branches' && owner(t) && feat(t, 'multiBranch'))
+        || (c == 'attachments' && isMember(t)
+            && (resource == null ? request.resource.data.createdBy == request.auth.uid
+                                 : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note'])))
         // any member may archive a file they exported (index entry only; the file is in Storage)
         || (c == 'documents' && isMember(t) && request.resource.data.createdBy == request.auth.uid)
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
@@ -173,6 +177,8 @@ service cloud.firestore {
 
     match /stations/{t}/tickets/{id} {
       allow read: if prodRead(t);
+      // the document id is derived from the ticket number: a duplicate number is a write to an existing
+      // document, i.e. an update, and updates may only change the status / invoice link
       allow create: if prodWrite(t) && request.resource.data.qty is number && request.resource.data.qty > 0;
       allow update: if (prodWrite(t)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))

@@ -179,16 +179,27 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
     final att = ref.watch(docsWhereProvider(('attendance', 'month', mk))).valueOrNull ?? const <Doc>[];
     final advs = (ref.watch(docsProvider('advances')).valueOrNull ?? const <Doc>[]).where((a) => sameMonth(a.d('date'), _m)).toList();
     final adjs = (ref.watch(docsProvider('adjustments')).valueOrNull ?? const <Doc>[]).where((a) => sameMonth(a.d('date'), _m)).toList();
-    final leaves = (ref.watch(docsProvider('leaves')).valueOrNull ?? const <Doc>[]).where((l) => l.s('status') == 'approved' && l.s('type') == 'unpaid').toList();
+    final leaves = (ref.watch(docsProvider('leaves')).valueOrNull ?? const <Doc>[]).where((l) => l.s('status') == 'approved').toList();
     final paid = {for (final p in ref.watch(docsWhereProvider(('salaryPayments', 'month', mk))).valueOrNull ?? const <Doc>[]) p.s('employeeId'): p};
+
+    bool within(String day, Doc l) {
+      final d = DateTime.tryParse(day), f = l.d('from'), t = l.d('to');
+      if (d == null || f == null || t == null) return false;
+      return !d.isBefore(DateTime(f.year, f.month, f.day)) && !d.isAfter(DateTime(t.year, t.month, t.day));
+    }
 
     Map<String, dynamic> slip(Doc e) {
       final base = e.n('baseSalary');
       final mine = att.where((a) => a.s('employeeId') == e.id);
-      var absent = mine.where((a) => a.s('status') == 'absent').length;
-      for (final l in leaves.where((l) => l.s('employeeId') == e.id)) {
+      final myLeaves = leaves.where((l) => l.s('employeeId') == e.id).toList();
+      final unpaidLeaves = myLeaves.where((l) => l.s('type') == 'unpaid').toList();
+      // Absences are deducted, except days covered by an approved leave: paid leaves (annual, sick, casual)
+      // are never deducted, unpaid leave days are deducted on their own line below.
+      final absent = mine.where((a) => a.s('status') == 'absent' && !myLeaves.any((l) => within(a.s('date'), l))).length;
+      var unpaidDays = 0;
+      for (final l in unpaidLeaves) {
         final f = l.d('from'), t = l.d('to');
-        if (f != null && t != null) absent += _overlapDays(f, t, _m);
+        if (f != null && t != null) unpaidDays += _overlapDays(f, t, _m);
       }
       final otHours = mine.fold<double>(0, (a, x) => a + x.n('overtimeHours'));
       final otPay = otHours * e.n('overtimeRate');
@@ -196,9 +207,11 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
       final pen = adjs.where((a) => a.s('employeeId') == e.id && a.s('kind') == 'penalty').fold<double>(0, (a, x) => a + x.n('amount'));
       final adv = advs.where((a) => a.s('employeeId') == e.id).fold<double>(0, (a, x) => a + x.n('amount'));
       final absDed = base / 30 * absent;
+      final unpaidDed = base / 30 * unpaidDays;
       return {
-        'base': base, 'absentDays': absent, 'absenceDeduction': absDed, 'overtimeHours': otHours, 'overtimePay': otPay,
-        'bonuses': bonus, 'penalties': pen, 'advances': adv, 'net': base - absDed + otPay + bonus - pen - adv,
+        'base': base, 'absentDays': absent, 'absenceDeduction': absDed, 'unpaidLeaveDays': unpaidDays, 'unpaidLeaveDeduction': unpaidDed,
+        'overtimeHours': otHours, 'overtimePay': otPay, 'bonuses': bonus, 'penalties': pen, 'advances': adv,
+        'net': base - absDed - unpaidDed + otPay + bonus - pen - adv,
       };
     }
 
@@ -217,14 +230,15 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
             company: company,
             columns: const [
               ExportColumn('العامل'), ExportColumn('الأساسي', numeric: true), ExportColumn('أيام الغياب', numeric: true), ExportColumn('خصم الغياب', numeric: true),
+              ExportColumn('بدون مرتب (يوم)', numeric: true), ExportColumn('خصم بدون مرتب', numeric: true),
               ExportColumn('الإضافي', numeric: true), ExportColumn('مكافآت', numeric: true), ExportColumn('جزاءات', numeric: true), ExportColumn('سلف', numeric: true),
               ExportColumn('الصافي', numeric: true), ExportColumn('الحالة'),
             ],
             rows: [
               for (final e in emps)
-                [e.s('name'), v(e, 'base'), v(e, 'absentDays'), v(e, 'absenceDeduction'), v(e, 'overtimePay'), v(e, 'bonuses'), v(e, 'penalties'), v(e, 'advances'), v(e, 'net'), paid[e.id] != null ? 'تم الصرف' : 'لم يُصرف'],
+                [e.s('name'), v(e, 'base'), v(e, 'absentDays'), v(e, 'absenceDeduction'), v(e, 'unpaidLeaveDays'), v(e, 'unpaidLeaveDeduction'), v(e, 'overtimePay'), v(e, 'bonuses'), v(e, 'penalties'), v(e, 'advances'), v(e, 'net'), paid[e.id] != null ? 'تم الصرف' : 'لم يُصرف'],
             ],
-            totals: ['الإجمالي', null, null, null, null, null, null, null, totalNet, null],
+            totals: ['الإجمالي', null, null, null, null, null, null, null, null, null, totalNet, null],
           ),
         ),
       ],
@@ -260,6 +274,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                         children: [
                           _row('الراتب الأساسي', money(s['base'] as double)),
                           _row('أيام الغياب (${s['absentDays']})', '- ${money(s['absenceDeduction'] as double)}'),
+                          _row('إجازة بدون مرتب (${s['unpaidLeaveDays']} يوم)', '- ${money(s['unpaidLeaveDeduction'] as double)}'),
                           _row('إضافي (${money(s['overtimeHours'] as double)} ساعة)', '+ ${money(s['overtimePay'] as double)}'),
                           _row('مكافآت', '+ ${money(s['bonuses'] as double)}'),
                           _row('جزاءات', '- ${money(s['penalties'] as double)}'),

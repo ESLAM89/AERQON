@@ -236,6 +236,7 @@ final chequeDef = EntityDef(
     FieldDef('party', 'اسم الطرف الآخر', FT.text),
     FieldDef('amount', 'المبلغ', FT.number),
     FieldDef('dueDate', 'تاريخ الاستحقاق', FT.date),
+    FieldDef('notes', 'ملاحظات', FT.multiline, required: false),
   ],
   defaults: {'status': 'pending'},
   titleOf: (d) => '${_s(d, 'kind') == 'in' ? 'وارد' : 'صادر'} ${_s(d, 'number')} - ${_s(d, 'party')}',
