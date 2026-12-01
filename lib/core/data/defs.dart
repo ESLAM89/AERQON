@@ -131,6 +131,7 @@ final employeeDef = EntityDef(
     FieldDef('baseSalary', 'الراتب الشهري', FT.number),
     FieldDef('overtimeRate', 'سعر ساعة الإضافي', FT.number, required: false, initial: 0),
     FieldDef('hireDate', 'تاريخ التعيين', FT.date),
+    FieldDef('fingerprintId', 'رقم الموظف على جهاز البصمة', FT.text, required: false),
   ],
   defaults: {'active': true},
   titleOf: (d) => _s(d, 'name'),

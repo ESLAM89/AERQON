@@ -2,6 +2,7 @@
 import 'package:aerqon/core/auth/roles.dart';
 import 'package:aerqon/core/security/app_lock.dart';
 import 'package:aerqon/features/einvoice/domain/tax.dart';
+import 'package:aerqon/features/hr/domain/punches.dart';
 import 'package:aerqon/features/lab/domain/cube.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -36,5 +37,25 @@ void main() {
     expect(StationRole.generalManager.can('customers'), isTrue);
     AccessOverrides.apply(const {}, const {});
     expect(collectionsOf(['banks']), contains('bankTx'));
+  });
+
+  test('fingerprint device logs', () {
+    final (p, bad) = parsePunches([
+      ['AC-No.', 'Name', 'Time', 'State'],
+      ['12', 'Ahmed', '29/11/2026 07:58', 'C/In'],
+      ['12', 'Ahmed', '29/11/2026 04:05 PM', 'C/Out'],
+      ['7', 'Ali', '2026-11-29 08:10:00', 'C/In'],
+      ['', '', 'x', ''],
+    ]);
+    expect(p.length, 3);
+    expect(bad, 1);
+    final days = groupPunches(p);
+    final ahmed = days.firstWhere((d) => d.deviceId == '12');
+    expect(ahmed.checkIn, DateTime(2026, 11, 29, 7, 58));
+    expect(ahmed.checkOut, DateTime(2026, 11, 29, 16, 5));
+    expect(days.firstWhere((d) => d.deviceId == '7').checkOut, isNull);
+    final (sep, _) = parsePunches([['UserID', 'Date', 'Time'], ['5', '2026-11-30', '07:30:00']]);
+    expect(sep.single.at, DateTime(2026, 11, 30, 7, 30));
+    expect(parseDatLog('  12\t2026-11-29 07:58:12\t1\t0\nbad\n').single.deviceId, '12');
   });
 }

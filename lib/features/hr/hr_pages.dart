@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +11,7 @@ import '../../core/data/entity_repo.dart';
 import '../audit/change_requests.dart';
 import '../../core/export/export_service.dart';
 import '../../core/export/export_table.dart';
+import 'domain/punches.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -90,6 +94,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       title: 'الحضور والانصراف',
       scroll: false,
       actions: [
+        IconButton(tooltip: 'استيراد من جهاز البصمة', icon: const Icon(Icons.fingerprint_rounded), onPressed: () => importPunches(context, ref)),
         ExportButton(
           category: 'الموارد البشرية',
           table: () => ExportTable(
@@ -313,4 +318,63 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
           Text(v, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600)),
         ]),
       );
+}
+
+
+/// Imports the attendance log exported from a fingerprint device (CSV / Excel): first punch = check-in,
+/// last punch = check-out. Employees are matched by their device number (fingerprintId), then by name.
+Future<void> importPunches(BuildContext context, WidgetRef ref) async {
+  final m = ScaffoldMessenger.of(context);
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['csv', 'xlsx', 'txt', 'dat']);
+  final file = picked.firstOrNull;
+  if (file == null) return;
+  final bytes = await file.readAsBytes();
+  final ext = (file.extension ?? '').toLowerCase();
+  final text = ext == 'xlsx' ? null : utf8.decode(bytes, allowMalformed: true);
+  final List<Punch> punches;
+  var bad = 0;
+  if (ext == 'dat') {
+    punches = parseDatLog(text!); // ZKTeco attlog.dat (no header)
+  } else {
+    (punches, bad) = parsePunches(ext == 'xlsx' ? excelRows(bytes) : parseCsv(text!));
+  }
+  if (punches.isEmpty) {
+    m.showSnackBar(const SnackBar(content: Text('لم يتم التعرف على سجلات في الملف. يجب أن يحتوي على رقم الموظف والتاريخ والوقت.'), backgroundColor: AppColors.danger));
+    return;
+  }
+  final days = groupPunches(punches);
+  final emps = ref.read(docsProvider('employees')).valueOrNull ?? const <Doc>[];
+  Doc? match(DayAttendance d) =>
+      emps.where((e) => e.s('fingerprintId').isNotEmpty && e.s('fingerprintId') == d.deviceId).firstOrNull ??
+      (d.name.isEmpty ? null : emps.where((e) => e.s('name').trim() == d.name).firstOrNull);
+  final matched = [for (final d in days) if (match(d) != null) (d, match(d)!)];
+  final unknown = {for (final d in days) if (match(d) == null) d.name.isEmpty ? d.deviceId : '${d.deviceId} (${d.name})'};
+  if (!context.mounted) return;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: Text('استيراد ${file.name}'),
+      content: SingleChildScrollView(
+        child: Text('${punches.length} بصمة في ${days.length} يوم-موظف.\n'
+            'سيتم تسجيل ${matched.length} يوم حضور لموظفين معروفين.\n'
+            '${unknown.isEmpty ? '' : 'أرقام غير مربوطة بموظف (${unknown.length}): ${unknown.take(15).join('، ')}\nاكتب رقم البصمة في بيانات الموظف ثم أعد الاستيراد.\n'}'
+            '${bad > 0 ? 'صفوف غير مقروءة: $bad' : ''}'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: matched.isEmpty ? null : () => Navigator.pop(context, true), child: const Text('استيراد')),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  final repo = ref.read(entityRepoProvider);
+  for (final (d, e) in matched) {
+    await repo.setAttendance(e, d.day, {
+      'status': 'present',
+      'checkIn': Timestamp.fromDate(d.checkIn),
+      if (d.checkOut != null) 'checkOut': Timestamp.fromDate(d.checkOut!),
+      'source': 'fingerprint',
+    });
+  }
+  m.showSnackBar(SnackBar(content: Text('تم تسجيل ${matched.length} يوم حضور من جهاز البصمة')));
 }

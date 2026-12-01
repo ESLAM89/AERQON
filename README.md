@@ -15,6 +15,20 @@ flutter run
 Android: set `android:label="AERQON"` in `AndroidManifest.xml`, `minSdkVersion 23`.
 Auth: enable Email/Password and Google in Firebase Console (add SHA-1 for Google).
 
+## Platform developer console
+Create **one document by hand** in the Firebase console: Firestore -> collection `platformAdmins` -> document id = your user UID
+(Authentication -> Users -> copy the UID), with any field (e.g. `name`). Then *Account -> Developer console* appears:
+every company, activate a paid plan until a date, extend a trial, remove the ticket cap, suspend, modules, and every member's
+job / status / detailed permissions. Deploy the rules after pulling: `firebase deploy --only firestore:rules`.
+
+## Operations added in v0.4
+Unique ticket numbers per branch, paid leave never deducted (unpaid leave on its own line), cheque photos and notes,
+weighbridge tare / gross / net and supply-ticket photo, notifications centre, daily summary, financial edits with
+four-eyes approval (finance manager / auditor / station manager) and edit history, stock counts approved by the station manager,
+work orders accepted by operators, customer balances and monthly statement, per-person permissions, app lock (PIN + Face ID /
+fingerprint), attendance import from fingerprint devices (CSV / Excel / ZKTeco attlog.dat).
+Phone push notifications (when the app is closed) need Firebase Cloud Functions (Blaze plan); today they show inside the app.
+
 ## Windows / Android build tips
 * Flutter **3.47+** is required (`material_ui`).
 * Project on a different drive than the Flutter / pub cache (e.g. `D:`): if Kotlin fails with
