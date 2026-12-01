@@ -278,7 +278,7 @@ class _WorkOrderPageState extends ConsumerState<WorkOrderPage> {
 
   Widget _view(StationRole? role) {
     final o = ref.watch(docProvider(('workOrders', widget.id!))).valueOrNull;
-    if (o == null) return NavyScaffold(title: 'أمر تشغيل', child: const Center(child: CircularProgressIndicator()));
+    if (o == null) return const NavyScaffold(title: 'أمر تشغيل', child: Center(child: CircularProgressIndicator()));
     final st = o.s('status');
     final me = ref.watch(authStateProvider).valueOrNull?.uid;
     Widget row(String k, String v) => Padding(

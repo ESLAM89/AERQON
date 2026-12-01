@@ -89,7 +89,7 @@ class BankAccountPage extends ConsumerWidget {
     final acc = ref.watch(docProvider(('bankAccounts', id))).valueOrNull;
     final tx = ref.watch(docsWhereProvider(('bankTx', 'accountId', id))).valueOrNull ?? const <Doc>[];
     final lines = ref.watch(docsWhereProvider(('bankStatementLines', 'accountId', id))).valueOrNull ?? const <Doc>[];
-    if (acc == null) return NavyScaffold(title: 'الحساب البنكي', child: const Center(child: CircularProgressIndicator()));
+    if (acc == null) return const NavyScaffold(title: 'الحساب البنكي', child: Center(child: CircularProgressIndicator()));
     final open = tx.where((t) => t.data['reconciled'] != true).length;
     final pending = lines.where((l) => l.s('status') == 'unmatched').length;
     final sorted = [...tx]..sort((a, b) => (b.d('date') ?? DateTime(2000)).compareTo(a.d('date') ?? DateTime(2000)));
@@ -358,7 +358,7 @@ class _ReconcilePageState extends ConsumerState<ReconcilePage> {
     final txDocs = (ref.watch(docsWhereProvider(('bankTx', 'accountId', widget.id))).valueOrNull ?? const <Doc>[])
         .where((t) => t.data['reconciled'] != true)
         .toList();
-    if (acc == null) return NavyScaffold(title: 'التسوية البنكية', child: const Center(child: CircularProgressIndicator()));
+    if (acc == null) return const NavyScaffold(title: 'التسوية البنكية', child: Center(child: CircularProgressIndicator()));
     final r = autoReconcile(
       [for (final l in lineDocs) StatementLine(id: l.id, date: l.d('date') ?? DateTime.now(), amount: l.n('amount'), description: l.s('description'), reference: l.s('reference'))],
       [for (final t in txDocs) BookEntry(id: t.id, date: t.d('date') ?? DateTime.now(), amount: t.s('type') == 'in' ? t.n('amount') : -t.n('amount'), reference: t.s('reference'), statement: t.s('statement'))],

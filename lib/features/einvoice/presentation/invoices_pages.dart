@@ -555,7 +555,7 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
     final inv = ref.watch(docProvider(('invoices', widget.id))).valueOrNull;
     final company = ref.watch(companyProvider);
     ref.watch(selectedBranchProvider);
-    if (inv == null) return NavyScaffold(title: 'الفاتورة', child: const Center(child: CircularProgressIndicator()));
+    if (inv == null) return const NavyScaffold(title: 'الفاتورة', child: Center(child: CircularProgressIndicator()));
     final repo = ref.read(invoiceRepoProvider);
     final lines = linesOf(inv.data);
     final totals = computeTotals(lines, extraDiscount: inv.n('extraDiscount'));

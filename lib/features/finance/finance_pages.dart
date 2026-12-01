@@ -120,7 +120,7 @@ class CustomerDetailPage extends ConsumerWidget {
     final invs = ref.watch(licenseProvider).has('einvoice')
         ? (ref.watch(docsWhereProvider(('invoices', 'customerId', id))).valueOrNull ?? const <Doc>[])
         : const <Doc>[];
-    if (c == null) return NavyScaffold(title: 'العميل', child: const Center(child: CircularProgressIndicator()));
+    if (c == null) return const NavyScaffold(title: 'العميل', child: Center(child: CircularProgressIndicator()));
     final rows = [
       for (final t in tickets)
         LedgerRow(t.d('createdAt') ?? DateTime.now(),
@@ -254,7 +254,7 @@ class SupplierDetailPage extends ConsumerWidget {
     final s = ref.watch(docProvider(('suppliers', id))).valueOrNull;
     final buys = ref.watch(docsWhereProvider(('purchases', 'supplierId', id))).valueOrNull ?? const <Doc>[];
     final pays = ref.watch(docsWhereProvider(('supplierPayments', 'supplierId', id))).valueOrNull ?? const <Doc>[];
-    if (s == null) return NavyScaffold(title: 'المورد', child: const Center(child: CircularProgressIndicator()));
+    if (s == null) return const NavyScaffold(title: 'المورد', child: Center(child: CircularProgressIndicator()));
     final rows = [
       for (final b in buys)
         LedgerRow(b.d('date') ?? DateTime.now(),

@@ -86,7 +86,7 @@ class EquipmentDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final eq = ref.watch(docProvider(('equipment', id))).valueOrNull;
-    if (eq == null) return NavyScaffold(title: 'المعدة', child: const Center(child: CircularProgressIndicator()));
+    if (eq == null) return const NavyScaffold(title: 'المعدة', child: Center(child: CircularProgressIndicator()));
     final now = DateTime.now();
     final trips = (ref.watch(docsWhereProvider(('tickets', 'truckNo', eq.s('code')))).valueOrNull ?? const <Doc>[])
         .where((t) => sameMonth(t.d('createdAt'), now))

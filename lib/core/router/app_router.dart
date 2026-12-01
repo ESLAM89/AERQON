@@ -20,6 +20,7 @@ import '../../features/home/apps_page.dart';
 import '../../features/audit/change_requests.dart';
 import '../../features/notifications/notifications.dart';
 import '../../features/reports/daily_summary_page.dart';
+import '../../features/reports/statements_pages.dart';
 import '../../features/inventory/stock_count.dart';
 import '../../features/operations/work_orders.dart';
 import '../../features/lab/cube_report_pages.dart';
@@ -193,6 +194,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/mixes', () => const MixesPage()),
       r('/pumps', () => const PumpsPage()),
       r('/reports', () => const FinanceReportPage()),
+      r('/reports/customers', () => const CustomerBalancesPage()),
+      r('/reports/monthly', () => const MonthlyStatementPage()),
       r('/intelligence', () => const IntelligencePage()),
       r('/recommendations', () => const RecommendationsPage()),
     ],

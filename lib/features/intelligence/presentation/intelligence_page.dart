@@ -28,7 +28,7 @@ class _Inputs {
   _Inputs(this.materials, this.purchases, this.mixDocs, this.tickets, this.pours, this.issues);
   final List<Doc> materials, purchases, mixDocs, tickets, pours, issues;
 
-  static final _cutoff = DateTime.now().subtract(Duration(days: 90));
+  static final _cutoff = DateTime.now().subtract(const Duration(days: 90));
 
   late final Map<String, String> names = {for (final m in materials) m.id: m.s('name')};
   late final Map<String, double> unitCost =
@@ -97,8 +97,8 @@ class _IntelligencePageState extends ConsumerState<IntelligencePage> {
             title: 'هامش العملاء فوق تكلفة الخامات',
             company: ref.read(companyProvider)?.s('legalName') ?? '',
             subtitle: 'هامش فوق الخامات فقط - ليس صافي ربح',
-            columns: [ExportColumn('العميل'), ExportColumn('الكمية م³', numeric: true), ExportColumn('الإيراد', numeric: true),
-              ExportColumn('الكمية المحسوبة التكلفة', numeric: true), ExportColumn('تكلفة الخامات', numeric: true), ExportColumn('الهامش', numeric: true), ExportColumn('الهامش %', numeric: true)],
+            columns: [const ExportColumn('العميل'), const ExportColumn('الكمية م³', numeric: true), const ExportColumn('الإيراد', numeric: true),
+              const ExportColumn('الكمية المحسوبة التكلفة', numeric: true), const ExportColumn('تكلفة الخامات', numeric: true), const ExportColumn('الهامش', numeric: true), const ExportColumn('الهامش %', numeric: true)],
             rows: [
               for (final r in profitByCustomer(inp.sales, inp.costByStrength))
                 [r.name, r.qty, r.revenue, r.costedQty, r.cost, r.contribution, r.contributionPct == null ? null : r.contributionPct! * 100],
@@ -112,12 +112,12 @@ class _IntelligencePageState extends ConsumerState<IntelligencePage> {
           child: ListView(scrollDirection: Axis.horizontal, children: [
             for (var i = 0; i < _tabs.length; i++)
               Padding(
-                padding: EdgeInsetsDirectional.only(end: 8),
+                padding: const EdgeInsetsDirectional.only(end: 8),
                 child: ChoiceChip(label: Text(_tabs[i]), selected: _tab == i, onSelected: (_) => setState(() => _tab = i)),
               ),
           ]),
         ),
-        SizedBox(height: 12),
+        const SizedBox(height: 12),
         body,
       ]),
     );

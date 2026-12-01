@@ -68,6 +68,8 @@ const kCategories = <ModuleCategory>[
   ]),
   ModuleCategory('analytics', 'التقارير والتحليل', Icons.insights_rounded, AppColors.info, [
     AppModule('التقارير المالية', Icons.bar_chart_rounded, '/reports', 'reports'),
+    AppModule('كشوف حسابات العملاء', Icons.people_alt_rounded, '/reports/customers', 'reports', keywords: 'أرصدة مديونية'),
+    AppModule('الكشف المالي الشهري', Icons.calendar_month_rounded, '/reports/monthly', 'reports', keywords: 'خزينة بنوك مقبوضات مدفوعات'),
     AppModule('التحليل واتخاذ القرار', Icons.insights_rounded, '/intelligence', 'intelligence'),
     AppModule('التوصيات والاعتماد', Icons.lightbulb_rounded, '/recommendations', 'intelligence'),
     AppModule('أرشيف المستندات', Icons.cloud_rounded, '/documents', 'documents', keywords: 'سحابة ملفات تصدير'),

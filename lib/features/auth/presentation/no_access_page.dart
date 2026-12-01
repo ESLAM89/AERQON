@@ -146,7 +146,7 @@ class _NoAccessPageState extends ConsumerState<NoAccessPage> {
                     PFilledButton(onPressed: _busy || user == null ? null : () => _startTrial(user, requested), child: const Text('ابدأ التجربة المجانية')),
                   ]),
                 ),
-                Padding(padding: EdgeInsets.symmetric(vertical: 4), child: Text('أو انضم لمحطة موجودة', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted))),
+                Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('أو انضم لمحطة موجودة', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted))),
                 if (_sent)
                   const Text('تم إرسال طلبك لمدير المحطة. بعد موافقته اضغط تحديث.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.success, fontWeight: FontWeight.w700))
                 else ...[

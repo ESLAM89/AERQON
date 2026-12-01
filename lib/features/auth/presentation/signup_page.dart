@@ -109,7 +109,7 @@ class _SignupPageState extends ConsumerState<SignupPage> {
               onChanged: (r) => setState(() => _role = r ?? _role),
             ),
             Padding(
-              padding: EdgeInsets.only(top: 6),
+              padding: const EdgeInsets.only(top: 6),
               child: Text('الوظيفة طلب فقط، ويفعّلها مدير المحطة بعد الموافقة.', style: TextStyle(fontSize: 12, color: AppColors.muted)),
             ),
             if (_error != null) ...[

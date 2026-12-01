@@ -32,11 +32,11 @@ class _RolePickerPageState extends ConsumerState<RolePickerPage> {
     return Scaffold(
       backgroundColor: AppColors.navy,
       body: Column(children: [
-        SafeArea(
+        const SafeArea(
           bottom: false,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 24, 24, 36),
-            child: Column(children: const [
+            padding: EdgeInsets.fromLTRB(24, 24, 24, 36),
+            child: Column(children: [
               AerqonLogo(scale: .85),
               SizedBox(height: 10),
               Text('Build Trust .. Build Stronger',

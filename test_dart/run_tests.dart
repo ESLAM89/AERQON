@@ -1,5 +1,6 @@
-import '../lib/features/intelligence/domain/analytics.dart';
-import '../lib/features/intelligence/domain/optimizer.dart';
+// ignore_for_file: avoid_print
+import 'package:aerqon/features/intelligence/domain/analytics.dart';
+import 'package:aerqon/features/intelligence/domain/optimizer.dart';
 
 int fails = 0;
 void check(String name, bool ok) {

@@ -197,7 +197,7 @@ class _StockCountPageState extends ConsumerState<StockCountPage> {
   @override
   Widget build(BuildContext context) {
     _load();
-    if (!_loaded) return NavyScaffold(title: 'جرد', child: const Center(child: CircularProgressIndicator()));
+    if (!_loaded) return const NavyScaffold(title: 'جرد', child: Center(child: CircularProgressIndicator()));
     final role = ref.watch(activeRoleProvider);
     final editable = _status == 'draft' || _status == 'rejected';
     final lines = _collect();

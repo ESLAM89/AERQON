@@ -286,7 +286,7 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
     final m = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
