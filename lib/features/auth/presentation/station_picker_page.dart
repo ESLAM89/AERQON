@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../platform/platform_admin.dart';
 import '../data/auth_repository.dart';
 import '../domain/membership.dart';
 
@@ -22,6 +24,8 @@ class StationPickerPage extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('اختيار المحطة'),
         actions: [
+          if (ref.watch(isPlatformAdminProvider).valueOrNull == true)
+            IconButton(tooltip: 'لوحة المطور', icon: const Icon(Icons.developer_mode_rounded), onPressed: () => context.push('/platform')),
           IconButton(
             tooltip: 'تسجيل الخروج',
             icon: const Icon(Icons.logout),

@@ -2,12 +2,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/auth/roles.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/data/write_util.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/app_widgets.dart';
+import '../../platform/platform_admin.dart';
 import '../data/auth_repository.dart';
 
 class NoAccessPage extends ConsumerStatefulWidget {
@@ -161,6 +163,10 @@ class _NoAccessPageState extends ConsumerState<NoAccessPage> {
                     child: Text('تعذر قراءة بيانات المحطة:\n${memberships.error}', textDirection: TextDirection.ltr, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: AppColors.danger)),
                   ),
                 const SizedBox(height: 16),
+                if (ref.watch(isPlatformAdminProvider).valueOrNull == true) ...[
+                  PFilledButton(onPressed: () => context.push('/platform'), child: const Text('لوحة المطور')),
+                  const SizedBox(height: 8),
+                ],
                 POutlinedButton(onPressed: () => ref.invalidate(membershipsProvider), child: const Text('تحديث')),
                 const SizedBox(height: 8),
                 TextButton(onPressed: () => ref.read(authRepositoryProvider).signOut(), child: const Text('تسجيل الخروج')),
