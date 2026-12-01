@@ -59,8 +59,16 @@ enum StationRole {
   bool get isStationManager => isOwnerLevel;
   bool get canWriteProduction => isOwnerLevel || this == execution || this == operations;
 
-  /// UI access. The REAL enforcement is in firestore.rules; keep both in sync.
-  bool can(String module) => isOwnerLevel || (_access[module]?.contains(this) ?? false);
+  /// UI access: the job's default access, adjusted by the signed-in person's overrides
+  /// ([AccessOverrides]). The REAL enforcement is in firestore.rules; keep both in sync.
+  bool can(String module) {
+    if (AccessOverrides.deny.contains(module) && this != generalManager) return false;
+    if (AccessOverrides.allow.contains(module)) return true;
+    return isOwnerLevel || (_access[module]?.contains(this) ?? false);
+  }
+
+  /// The job's default access only (used by the permissions editor).
+  bool canByDefault(String module) => isOwnerLevel || (_access[module]?.contains(this) ?? false);
 }
 
 const _access = <String, Set<StationRole>>{
@@ -89,3 +97,62 @@ const _access = <String, Set<StationRole>>{
   'stockCount': {StationRole.storekeeper, StationRole.accountant, StationRole.financeManager, StationRole.auditor},
   'dailySummary': {StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.reports},
 };
+
+/// Per-person access set by the station manager or the platform developer, for the signed-in member.
+/// Updated when the active company changes (see selectedTenantProvider listeners).
+class AccessOverrides {
+  static Set<String> allow = const {}, deny = const {};
+  static void apply(Set<String> a, Set<String> d) {
+    allow = a;
+    deny = d;
+  }
+}
+
+/// Module key -> Firestore collections it covers. Stored on the member as allow/denyCollections so the
+/// security rules enforce the same overrides.
+const kModuleCollections = <String, List<String>>{
+  'customers': ['customers', 'customerPayments'],
+  'suppliers': ['suppliers', 'supplierPayments'],
+  'treasury': ['treasury', 'meta'],
+  'banks': ['bankAccounts', 'bankTx', 'bankStatementLines'],
+  'invoices': ['invoices'],
+  'warehouse': ['materials', 'materialIssues', 'purchases', 'stockAdjustments'],
+  'equipment': ['equipment', 'fuel', 'maintenance'],
+  'hr': ['employees', 'attendance', 'leaves', 'advances', 'salaryPayments', 'adjustments'],
+  'expenses': ['expenses'],
+  'cheques': ['cheques'],
+  'quotations': ['quotations'],
+  'lab': ['concreteTests', 'mixDesigns', 'cubeReports'],
+  'pumps': ['pumpBookings'],
+  'intelligence': ['recommendations'],
+  'documents': ['documents'],
+};
+
+/// Modules a person can be granted or denied, with Arabic names (from the app catalog).
+const kAssignableModules = <String, String>{
+  'execution': 'الإنتاج والصبات',
+  'workOrders': 'أوامر التشغيل',
+  'customers': 'العملاء والتحصيل',
+  'quotations': 'عروض الأسعار',
+  'invoices': 'الفواتير والفاتورة الإلكترونية',
+  'pumps': 'حجوزات المضخات',
+  'lab': 'المعمل والخلطات وتقارير التكسير',
+  'suppliers': 'الموردون',
+  'warehouse': 'المخازن',
+  'stockCount': 'جرد المخازن',
+  'treasury': 'الخزينة',
+  'banks': 'البنوك',
+  'expenses': 'المصروفات',
+  'cheques': 'الشيكات',
+  'approvals': 'مراجعة واعتماد التعديلات',
+  'tax': 'الضرائب',
+  'equipment': 'المعدات والأسطول',
+  'hr': 'الموارد البشرية',
+  'reports': 'التقارير المالية',
+  'dailySummary': 'ملخص اليوم',
+  'intelligence': 'التحليل واتخاذ القرار',
+  'documents': 'أرشيف المستندات',
+  'company': 'بيانات الشركة',
+};
+
+List<String> collectionsOf(Iterable<String> modules) => [for (final m in modules) ...?kModuleCollections[m]];

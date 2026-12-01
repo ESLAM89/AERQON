@@ -17,6 +17,7 @@ import '../../features/hr/hr_pages.dart';
 import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
 import '../../features/home/apps_page.dart';
+import '../../features/platform/platform_admin.dart';
 import '../../features/audit/change_requests.dart';
 import '../../features/notifications/notifications.dart';
 import '../../features/reports/daily_summary_page.dart';
@@ -33,6 +34,7 @@ import '../../features/intelligence/presentation/intelligence_page.dart';
 import '../../features/modules/module_pages.dart';
 import '../../features/reports/finance_report_page.dart';
 import '../../features/license/subscription_page.dart';
+import '../auth/roles.dart';
 import '../config/app_config.dart';
 import '../license/license.dart';
 import '../../features/operations/production_page.dart';
@@ -92,9 +94,13 @@ class _RouterRefresh extends ChangeNotifier {
     ref.listen(splashDoneProvider, (_, __) => notifyListeners());
     ref.listen(authStateProvider, (_, __) => notifyListeners());
     ref.listen(membershipsProvider, (_, __) => notifyListeners());
-    ref.listen(selectedTenantProvider, (_, __) => notifyListeners());
+    ref.listen(selectedTenantProvider, (_, t) {
+      AccessOverrides.apply(t?.allowModules ?? const {}, t?.denyModules ?? const {});
+      notifyListeners();
+    });
     ref.listen(activeRoleProvider, (_, __) => notifyListeners());
     ref.listen(licenseProvider, (_, __) => notifyListeners());
+    ref.listen(isPlatformAdminProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -116,6 +122,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.valueOrNull == null) {
         return (loc == Routes.login || loc == Routes.forgot || loc == Routes.signup) ? null : Routes.login;
       }
+      // the platform developer manages every company without being a member of it
+      if (loc.startsWith('/platform') && ref.read(isPlatformAdminProvider).valueOrNull == true) return null;
       final memberships = ref.read(membershipsProvider);
       if (memberships.isLoading) return Routes.splash;
       if (memberships.hasError || (memberships.valueOrNull ?? []).isEmpty) {
@@ -147,6 +155,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       r(Routes.dashboard, () => const DashboardPage()),
       r('/more', () => const MorePage()),
       r('/apps', () => const AppsPage()),
+      r('/platform', () => const PlatformPage()),
+      rp('/platform/:id', (id) => PlatformStationPage(id)),
       r('/notifications', () => const NotificationsPage()),
       r('/approvals', () => const ApprovalsPage()),
       r('/daily-summary', () => const DailySummaryPage()),

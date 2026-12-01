@@ -9,6 +9,8 @@ class Membership {
   final StationRole role; // main job
   final Set<StationRole> roles; // all jobs assigned by the manager
   final String stationStatus; // active | trial | suspended | expired
+  /// Per-person overrides of the job's default access (module keys, see kModuleCollections).
+  final Set<String> allowModules, denyModules;
 
   const Membership({
     required this.tenantId,
@@ -16,6 +18,8 @@ class Membership {
     required this.role,
     required this.roles,
     required this.stationStatus,
+    this.allowModules = const {},
+    this.denyModules = const {},
   });
 
   bool get canEnter => stationStatus == 'active' || stationStatus == 'trial';
@@ -34,6 +38,8 @@ class Membership {
       role: main,
       roles: {main, ...extra},
       stationStatus: (s['status'] as String?) ?? 'suspended',
+      allowModules: {for (final e in (m['allowModules'] as List?) ?? const []) '$e'},
+      denyModules: {for (final e in (m['denyModules'] as List?) ?? const []) '$e'},
     );
   }
 }

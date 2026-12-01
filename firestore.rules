@@ -4,6 +4,11 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
 
+    // The platform developer: a document platformAdmins/{uid} created by hand in the Firebase console.
+    function platformAdmin() {
+      return signedIn() && exists(/databases/$(db)/documents/platformAdmins/$(request.auth.uid));
+    }
+
     function memberDoc(t) {
       return get(/databases/$(db)/documents/stations/$(t)/members/$(request.auth.uid)).data;
     }
@@ -120,8 +125,15 @@ service cloud.firestore {
 
     // Station documents: members read; only a first-time trial can be created by the app.
     // Changing plan / paidUntil / features / limits is done by the platform owner in the console.
+    match /platformAdmins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
     match /stations/{t} {
-      allow read: if isMember(t);
+      allow read: if isMember(t) || platformAdmin();
+      // the platform developer activates plans, extends trials and suspends companies
+      allow update: if platformAdmin();
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['name', 'status', 'plan', 'trialDays', 'features', 'limits', 'ownerUid', 'createdAt'])
         && request.resource.data.ownerUid == request.auth.uid
@@ -133,13 +145,13 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && !exists(/databases/$(db)/documents/trials/$(request.auth.uid))
         && getAfter(/databases/$(db)/documents/trials/$(request.auth.uid)).data.stationId == t;
-      allow update, delete: if false;
+      allow delete: if false;
     }
 
     // Owner asks to unlock paid features; activation is done by the platform owner.
     match /stations/{t}/upgradeRequests/{id} {
       allow create: if owner(t) && request.resource.data.keys().hasOnly(['features', 'email', 'createdAt']);
-      allow read: if owner(t);
+      allow read: if owner(t) || platformAdmin();
       allow update, delete: if false;
     }
 
@@ -150,7 +162,8 @@ service cloud.firestore {
 
     // Only the station manager grants roles.
     match /stations/{t}/members/{uid} {
-      allow read: if owner(t);
+      allow read: if owner(t) || platformAdmin();
+      allow update: if platformAdmin();
       // first member of a brand-new trial station = its creator, as manager
       allow create: if signedIn() && request.auth.uid == uid && request.resource.data.uid == uid
         && request.resource.data.role == 'manager' && request.resource.data.active == true
@@ -240,9 +253,14 @@ service cloud.firestore {
     }
 
     // Everything else in a station, by group. Deleting is never allowed (use active=false / reversing entries).
+    // Per-person overrides set by the manager: allowCollections grant, denyCollections refuse.
+    function granted(t, c) { return isMember(t) && c in memberDoc(t).get('allowCollections', []); }
+    function denied(t, c)  { return isMember(t) && c in memberDoc(t).get('denyCollections', [])
+                                && !roleIn(t, ['generalManager']); }
+
     match /stations/{t}/{coll}/{id} {
-      allow read: if canRead(t, coll);
-      allow create, update: if canWrite(t, coll);
+      allow read: if (canRead(t, coll) || granted(t, coll)) && !denied(t, coll);
+      allow create, update: if ((canWrite(t, coll) || (licensed(t) && granted(t, coll))) && !denied(t, coll));
       allow delete: if false;
     }
   }
