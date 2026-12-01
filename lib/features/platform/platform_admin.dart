@@ -13,14 +13,16 @@ import '../auth/data/auth_repository.dart';
 
 /// The platform developer (you): any user with a document platformAdmins/{uid}.
 /// Create that document once by hand in the Firebase console (Firestore -> platformAdmins -> your uid).
-final isPlatformAdminProvider = FutureProvider<bool>((ref) async {
+final isPlatformAdminProvider = StreamProvider<bool>((ref) {
   final u = ref.watch(authStateProvider).valueOrNull;
-  if (u == null) return false;
-  try {
-    return (await FirebaseFirestore.instance.collection('platformAdmins').doc(u.uid).get()).exists;
-  } catch (_) {
-    return false;
-  }
+  if (u == null) return Stream.value(false);
+  // live: adding / removing the document takes effect without signing out
+  return FirebaseFirestore.instance
+      .collection('platformAdmins')
+      .doc(u.uid)
+      .snapshots()
+      .map((d) => d.exists)
+      .handleError((Object _) {}); // rules not deployed / no access -> stays false
 });
 
 final _db = FirebaseFirestore.instance;

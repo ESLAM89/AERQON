@@ -132,6 +132,8 @@ class _NoAccessPageState extends ConsumerState<NoAccessPage> {
                 const Text('ابدأ مع AERQON', textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
                 Text(user?.email ?? '', textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(color: AppColors.muted)),
+                if (user != null)
+                  SelectableText('UID: ${user.uid}', textAlign: TextAlign.center, textDirection: TextDirection.ltr, style: TextStyle(color: AppColors.faint, fontSize: 11)),
                 if (requested != null) ...[
                   const SizedBox(height: 6),
                   Text('الوظيفة المطلوبة: ${StationRole.fromString(requested).labelAr}', textAlign: TextAlign.center),
