@@ -66,8 +66,8 @@ service cloud.firestore {
         || (c == 'customers' && fin(t))
         || (c in ['suppliers', 'supplierPayments'] && feat(t, 'finance')
             && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'operations']))
-        || (c in ['purchases', 'materials', 'materialIssues'] && feat(t, 'inventory')
-            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'operations']))
+        || (c in ['purchases', 'materials', 'materialIssues', 'stockAdjustments'] && feat(t, 'inventory')
+            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'operations', 'financeManager', 'auditor']))
         || (c in ['equipment', 'fuel', 'maintenance'] && feat(t, 'fleet')
             && roleIn(t, ['manager', 'generalManager', 'accountant', 'operations', 'fleet']));
     }
@@ -92,8 +92,8 @@ service cloud.firestore {
         || (c == 'customers' && fin(t))
         || (c in ['suppliers', 'supplierPayments'] && fin(t) && (feat(t, 'finance') || feat(t, 'inventory')))
         || (c in ['suppliers'] && feat(t, 'inventory') && roleIn(t, ['storekeeper']))
-        || (c in ['purchases', 'materials', 'materialIssues'] && feat(t, 'inventory')
-            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper']))
+        || (c in ['purchases', 'materials', 'materialIssues', 'stockAdjustments'] && feat(t, 'inventory')
+            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'financeManager']))
         || (c in ['equipment', 'fuel', 'maintenance'] && feat(t, 'fleet')
             && roleIn(t, ['manager', 'generalManager', 'operations', 'fleet'])));
     }
@@ -219,6 +219,23 @@ service cloud.firestore {
         && request.resource.data.status in ['approved', 'rejected']
         && request.resource.data.decidedBy == request.auth.uid
         && (resource.data.requestedBy != request.auth.uid || roleIn(t, ['generalManager']));
+      allow delete: if false;
+    }
+
+    // Work orders: station manager / execution issue, operators answer and run them.
+    match /stations/{t}/workOrders/{id} {
+      allow read: if roleIn(t, ['manager', 'generalManager', 'execution', 'operations', 'fleet', 'accountant', 'financeManager', 'reports']);
+      allow create: if licensed(t) && roleIn(t, ['manager', 'generalManager', 'execution'])
+        && request.resource.data.status == 'pending' && request.resource.data.createdBy == request.auth.uid;
+      allow update: if licensed(t) && roleIn(t, ['manager', 'generalManager', 'execution', 'operations']);
+      allow delete: if false;
+    }
+
+    // Stock counts: storekeeper / finance prepare, only the station manager approves.
+    match /stations/{t}/stockCounts/{id} {
+      allow read: if roleIn(t, ['manager', 'generalManager', 'storekeeper', 'accountant', 'financeManager', 'auditor']);
+      allow create, update: if licensed(t) && roleIn(t, ['manager', 'generalManager', 'storekeeper', 'accountant', 'financeManager', 'auditor'])
+        && (!(request.resource.data.status in ['approved', 'rejected']) || owner(t));
       allow delete: if false;
     }
 

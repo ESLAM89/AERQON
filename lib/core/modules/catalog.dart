@@ -32,6 +32,7 @@ const kCategories = <ModuleCategory>[
   ]),
   ModuleCategory('production', 'الإنتاج والجودة', Icons.factory_rounded, AppColors.accent, [
     AppModule('الإنتاج والصبات', Icons.precision_manufacturing_rounded, '/execution', 'execution', keywords: 'بون رحلات'),
+    AppModule('أوامر التشغيل', Icons.engineering_rounded, '/work-orders', 'workOrders', keywords: 'أمر تشغيل عمال موافقة'),
     AppModule('حجوزات المضخات', Icons.water_rounded, '/pumps', 'pumps'),
     AppModule('فحوصات المكعبات', Icons.science_rounded, '/lab', 'lab', keywords: 'معمل'),
     AppModule('تقارير التكسير', Icons.assignment_turned_in_rounded, '/lab/reports', 'lab', keywords: 'مكعبات ختم المعمل تقرير'),
@@ -40,6 +41,7 @@ const kCategories = <ModuleCategory>[
   ModuleCategory('supply', 'المشتريات والمخازن', Icons.warehouse_rounded, AppColors.teal, [
     AppModule('الموردون', Icons.store_rounded, '/suppliers', 'suppliers', keywords: 'مشتريات سداد'),
     AppModule('المخازن والخامات', Icons.inventory_2_rounded, '/warehouse', 'warehouse', keywords: 'صرف مواد'),
+    AppModule('جرد المخازن', Icons.inventory_rounded, '/stock-count', 'stockCount', keywords: 'جرد اعتماد فروق'),
   ]),
   ModuleCategory('finance', 'المالية والبنوك', Icons.account_balance_rounded, AppColors.success, [
     AppModule('الخزينة', Icons.account_balance_wallet_rounded, '/treasury', 'treasury', keywords: 'نقدية'),

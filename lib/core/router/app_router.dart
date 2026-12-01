@@ -20,6 +20,8 @@ import '../../features/home/apps_page.dart';
 import '../../features/audit/change_requests.dart';
 import '../../features/notifications/notifications.dart';
 import '../../features/reports/daily_summary_page.dart';
+import '../../features/inventory/stock_count.dart';
+import '../../features/operations/work_orders.dart';
 import '../../features/lab/cube_report_pages.dart';
 import '../../features/sales/quotation_pages.dart';
 import '../../features/banking/presentation/banks_pages.dart';
@@ -76,6 +78,8 @@ const _moduleOf = {
   'documents': 'documents',
   'approvals': 'approvals',
   'daily-summary': 'dailySummary',
+  'work-orders': 'workOrders',
+  'stock-count': 'stockCount',
 };
 
 /// Keeps the branded splash on screen for a minimum time.
@@ -145,6 +149,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/notifications', () => const NotificationsPage()),
       r('/approvals', () => const ApprovalsPage()),
       r('/daily-summary', () => const DailySummaryPage()),
+      r('/work-orders', () => const WorkOrdersPage()),
+      r('/work-orders/new', () => const WorkOrderPage()),
+      rp('/work-orders/:id', (id) => WorkOrderPage(id: id)),
+      r('/stock-count', () => const StockCountsPage()),
+      r('/stock-count/new', () => const StockCountPage()),
+      rp('/stock-count/:id', (id) => StockCountPage(id: id)),
       r('/banks', () => const BanksPage()),
       rp('/banks/:id', (id) => BankAccountPage(id)),
       GoRoute(path: '/banks/:id/reconcile', builder: (_, s) => ReconcilePage(s.pathParameters['id']!)),
