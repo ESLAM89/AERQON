@@ -36,6 +36,7 @@ import '../../features/reports/finance_report_page.dart';
 import '../../features/license/subscription_page.dart';
 import '../auth/roles.dart';
 import '../config/app_config.dart';
+import '../security/app_lock.dart';
 import '../license/license.dart';
 import '../../features/operations/production_page.dart';
 
@@ -155,6 +156,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       r(Routes.dashboard, () => const DashboardPage()),
       r('/more', () => const MorePage()),
       r('/apps', () => const AppsPage()),
+      r('/security', () => const AppLockSettingsPage()),
       r('/platform', () => const PlatformPage()),
       rp('/platform/:id', (id) => PlatformStationPage(id)),
       r('/notifications', () => const NotificationsPage()),
