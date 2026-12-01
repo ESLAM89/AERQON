@@ -104,7 +104,7 @@ class _PlatformPageState extends ConsumerState<PlatformPage> {
                 onTap: () => context.push('/platform/${s.id}'),
                 leading: IconBox(Icons.factory_rounded, trial ? AppColors.warning : (d['plan'] == 'suspended' ? AppColors.danger : AppColors.success)),
                 title: Text('${d['name'] ?? s.id}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text('${planLabel(d)}${trial ? ' - متبقي ${trialDaysLeft(d)} يوم' : ''}${d['paidUntil'] != null ? ' - حتى ${dateStr(d['paidUntil'])}' : ''}',
+                subtitle: Text(d['parentId'] != null ? 'فرع مستقل من ${d['parentName'] ?? ''} - يتبع اشتراك الشركة الأم' : '${planLabel(d)}${trial ? ' - متبقي ${trialDaysLeft(d)} يوم' : ''}${d['paidUntil'] != null ? ' - حتى ${dateStr(d['paidUntil'])}' : ''}',
                     style: TextStyle(fontSize: 12, color: AppColors.muted)),
                 trailing: const Icon(Icons.chevron_left_rounded),
               ),

@@ -480,6 +480,8 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
     final inn = today.where((e) => e.s('type') == 'in').fold<double>(0, (a, e) => a + e.n('amount'));
     final out = today.where((e) => e.s('type') == 'out').fold<double>(0, (a, e) => a + e.n('amount'));
     final company = ref.watch(companyProvider)?.s('legalName') ?? '';
+    // fallback for entries made before the creator's name was stored on them
+    final names = {for (final m in ref.watch(docsProvider('members')).valueOrNull ?? const <Doc>[]) m.id: m.s('name').isNotEmpty ? m.s('name') : m.s('email')};
     ExportTable table() => ExportTable(
           title: 'حركة الخزينة ${dateStr(_day)}',
           company: company,
@@ -533,25 +535,73 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
             child: Panel(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
               accent: today[i].s('type') == 'in' ? AppColors.success : AppColors.danger,
-              child: ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                onLongPress: () => requestEdit(context, ref, 'treasury', today[i]),
-                title: Text(today[i].s('statement'), style: const TextStyle(fontWeight: FontWeight.w800)),
-                subtitle: Text([
-                  if (today[i].s('person').isNotEmpty) '${today[i].s('type') == 'in' ? 'الدافع' : 'المستلم'}: ${today[i].s('person')}',
-                  if (today[i].s('notes').isNotEmpty) today[i].s('notes'),
-                ].join(' - ')),
-                trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text('${today[i].s('type') == 'in' ? '+' : '-'} ${money(today[i].n('amount'))}',
-                      style: TextStyle(fontWeight: FontWeight.w800, color: today[i].s('type') == 'in' ? AppColors.success : AppColors.danger)),
-                  Text('الباقي ${money(after[today[i].id] ?? 0)}', style: TextStyle(fontSize: 11, color: AppColors.muted)),
-                ]),
-              ),
+              child: _TreasuryRow(e: today[i], remaining: after[today[i].id] ?? 0, byName: names[today[i].s('createdBy')] ?? ''),
             ),
           ),
       ]),
     );
+  }
+}
+
+class _TreasuryRow extends ConsumerWidget {
+  const _TreasuryRow({required this.e, required this.remaining, required this.byName});
+  final Doc e;
+  final double remaining;
+  final String byName;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isIn = e.s('type') == 'in';
+    final voided = e.data['voided'] == true;
+    final by = e.s('createdByName').isNotEmpty ? e.s('createdByName') : byName;
+    final edits = (e.data['editHistory'] as List?)?.length ?? 0;
+    final strike = voided ? const TextStyle(decoration: TextDecoration.lineThrough) : const TextStyle();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ListTile(
+        dense: true,
+        contentPadding: EdgeInsets.zero,
+        onLongPress: voided ? null : () => requestEdit(context, ref, 'treasury', e),
+        title: Text(e.s('statement'), style: strike.copyWith(fontWeight: FontWeight.w800)),
+        subtitle: Text([
+          if (e.s('person').isNotEmpty) '${isIn ? 'الدافع' : 'المستلم'}: ${e.s('person')}',
+          if (e.s('notes').isNotEmpty) e.s('notes'),
+        ].join(' - ')),
+        trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text('${isIn ? '+' : '-'} ${money(e.n('amount'))}',
+              style: strike.copyWith(fontWeight: FontWeight.w800, color: voided ? AppColors.muted : (isIn ? AppColors.success : AppColors.danger))),
+          Text('الباقي ${money(remaining)}', style: TextStyle(fontSize: 11, color: AppColors.muted)),
+        ]),
+      ),
+      Row(children: [
+        Icon(Icons.person_outline, size: 14, color: AppColors.muted),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            [
+              'بواسطة: ${by.isEmpty ? 'غير معروف' : by}',
+              if (e.d('createdAt') != null) timeStr(e.d('createdAt')!),
+              if (edits > 0) 'معدلة $edits مرة',
+              if (voided) 'محذوفة',
+            ].join(' • '),
+            style: TextStyle(fontSize: 11, color: voided ? AppColors.danger : AppColors.muted),
+          ),
+        ),
+        if (!voided) ...[
+          IconButton(
+            tooltip: 'تعديل',
+            visualDensity: VisualDensity.compact,
+            icon: Icon(Icons.edit_outlined, size: 18, color: AppColors.blue),
+            onPressed: () => requestEdit(context, ref, 'treasury', e),
+          ),
+          IconButton(
+            tooltip: 'حذف',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.delete_outline, size: 18, color: AppColors.danger),
+            onPressed: () => requestVoid(context, ref, 'treasury', e),
+          ),
+        ],
+      ]),
+    ]);
   }
 }
 

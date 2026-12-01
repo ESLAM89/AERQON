@@ -100,7 +100,8 @@ List<ModuleCategory> visibleCategories(StationRole? role, License lic, {String q
     for (final c in kCategories)
       ModuleCategory(c.id, c.title, c.icon, c.color, [
         for (final m in c.modules)
-          if (accessOf(m, role, lic) != ModuleAccess.hidden && match(c, m)) m,
+          // only what the plan includes: modules outside the subscription are not shown at all
+          if (accessOf(m, role, lic) == ModuleAccess.open && match(c, m)) m,
       ]),
   ].where((c) => c.modules.isNotEmpty).toList();
 }

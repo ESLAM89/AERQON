@@ -116,8 +116,9 @@ class WorkOrderPage extends ConsumerStatefulWidget {
 
 class _WorkOrderPageState extends ConsumerState<WorkOrderPage> {
   final _key = GlobalKey<FormState>();
-  final _c = {for (final k in ['site', 'strength', 'cementContent', 'mix', 'qty', 'price', 'notes']) k: TextEditingController()};
+  final _c = {for (final k in ['site', 'strength', 'cementContent', 'mix', 'qty', 'price', 'notes', 'customerName', 'customerPhone']) k: TextEditingController()};
   String? _customer;
+  bool _manualCustomer = false; // a customer not (yet) registered in the customers list
   String _method = 'pump';
   DateTime _when = DateTime.now().add(const Duration(hours: 2));
   bool _busy = false;
@@ -138,12 +139,15 @@ class _WorkOrderPageState extends ConsumerState<WorkOrderPage> {
   Future<void> _issue(List<Doc> customers) async {
     if (!_key.currentState!.validate()) return;
     final repo = ref.read(entityRepoProvider);
-    final cust = customers.firstWhere((c) => c.id == _customer);
+    final cust = _manualCustomer ? null : customers.firstWhere((c) => c.id == _customer);
+    final custName = cust?.s('name') ?? _c['customerName']!.text.trim();
     final number = repo.newNumber('WO');
     final id = await repo.save('workOrders', null, {
       'number': number,
-      'customerId': cust.id,
-      'customerName': cust.s('name'),
+      'customerId': cust?.id ?? '',
+      'customerName': custName,
+      'customerPhone': cust?.s('phone') ?? _c['customerPhone']!.text.trim(),
+      'manualCustomer': _manualCustomer,
       'site': _c['site']!.text.trim(),
       'strength': parseNum(_c['strength']!.text) ?? 0,
       'cementContent': parseNum(_c['cementContent']!.text) ?? 0,
@@ -160,7 +164,7 @@ class _WorkOrderPageState extends ConsumerState<WorkOrderPage> {
     ref.read(notificationsRepoProvider).notify(
           NotifType.workOrder,
           'أمر تشغيل جديد $number',
-          '${cust.s('name')} - ${_c['site']!.text.trim()} - ${dateStr(_when)} ${timeStr(_when)} - جهد ${_c['strength']!.text} - ${methodAr(_method)}',
+          '$custName - ${_c['site']!.text.trim()} - ${dateStr(_when)} ${timeStr(_when)} - جهد ${_c['strength']!.text} - ${methodAr(_method)}',
           route: '/work-orders/$id',
           roles: ['operations'],
         );
@@ -226,18 +230,31 @@ class _WorkOrderPageState extends ConsumerState<WorkOrderPage> {
       child: Form(
         key: _key,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          DropdownButtonFormField<String>(
-            initialValue: _customer,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'العميل', prefixIcon: Icon(Icons.groups_rounded)),
-            items: [for (final c in customers) DropdownMenuItem(value: c.id, child: Text(c.s('name')))],
-            onChanged: (v) => setState(() {
-              _customer = v;
-              final c = customers.firstWhere((x) => x.id == v);
-              if (_c['site']!.text.isEmpty) _c['site']!.text = c.s('project');
-            }),
-            validator: (v) => v == null ? 'اختر العميل' : null,
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, icon: Icon(Icons.groups_rounded), label: Text('عميل مسجل')),
+              ButtonSegment(value: true, icon: Icon(Icons.person_add_alt_rounded), label: Text('عميل جديد (يدوي)')),
+            ],
+            selected: {_manualCustomer},
+            onSelectionChanged: (v) => setState(() => _manualCustomer = v.first),
           ),
+          const SizedBox(height: 12),
+          if (_manualCustomer) ...[
+            f('customerName', 'اسم العميل'),
+            f('customerPhone', 'رقم الموبايل', required: false),
+          ] else
+            DropdownButtonFormField<String>(
+              initialValue: _customer,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'العميل', prefixIcon: Icon(Icons.groups_rounded)),
+              items: [for (final c in customers) DropdownMenuItem(value: c.id, child: Text(c.s('name')))],
+              onChanged: (v) => setState(() {
+                _customer = v;
+                final c = customers.firstWhere((x) => x.id == v);
+                if (_c['site']!.text.isEmpty) _c['site']!.text = c.s('project');
+              }),
+              validator: (v) => v == null ? 'اختر العميل أو اكتبه يدوياً' : null,
+            ),
           const SizedBox(height: 12),
           f('site', 'الموقع'),
           Row(children: [
@@ -327,7 +344,7 @@ class _WorkOrderPageState extends ConsumerState<WorkOrderPage> {
         Panel(accent: woColor(st), child: Text(woStatusAr[st] ?? st, style: TextStyle(fontWeight: FontWeight.w800, color: woColor(st)))),
         Panel(
           child: Column(children: [
-            row('العميل', o.s('customerName')),
+            row('العميل', '${o.s('customerName')}${o.data['manualCustomer'] == true ? ' (غير مسجل)' : ''}${o.s('customerPhone').isEmpty ? '' : ' - ${o.s('customerPhone')}'}'),
             row('الموقع', o.s('site')),
             row('الموعد', '${dateStr(o.data['scheduledAt'])} الساعة ${timeStr(o.data['scheduledAt'])}'),
             row('الجهد', '${money(o.n('strength'))} كجم/سم²'),

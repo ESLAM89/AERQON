@@ -34,6 +34,7 @@ import '../../features/intelligence/presentation/intelligence_page.dart';
 import '../../features/modules/module_pages.dart';
 import '../../features/reports/finance_report_page.dart';
 import '../../features/license/subscription_page.dart';
+import '../auth/live_access.dart';
 import '../auth/roles.dart';
 import '../config/app_config.dart';
 import '../security/app_lock.dart';
@@ -102,6 +103,7 @@ class _RouterRefresh extends ChangeNotifier {
     ref.listen(activeRoleProvider, (_, __) => notifyListeners());
     ref.listen(licenseProvider, (_, __) => notifyListeners());
     ref.listen(isPlatformAdminProvider, (_, __) => notifyListeners());
+    ref.listen(liveAccessProvider, (_, __) => notifyListeners());
   }
 }
 

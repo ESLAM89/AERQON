@@ -19,15 +19,21 @@ service cloud.firestore {
 
     // ---- License (set ONLY from the Firebase console / admin tools, never by the app) ----
     // A station without a `plan` field is a legacy station with full access.
+    // An independent branch (station with parentId) has no plan of its own: it uses its parent company's.
+    function lic(t) {
+      return 'parentId' in station(t)
+        ? get(/databases/$(db)/documents/stations/$(station(t).parentId)).data
+        : station(t);
+    }
     function licensed(t) {
-      return !('plan' in station(t))
-        || (station(t).plan == 'trial'
-            && request.time < station(t).createdAt + duration.value(station(t).trialDays, 'd'))
-        || (station(t).plan == 'paid'
-            && (!('paidUntil' in station(t)) || request.time < station(t).paidUntil));
+      return !('plan' in lic(t))
+        || (lic(t).plan == 'trial'
+            && request.time < lic(t).createdAt + duration.value(lic(t).trialDays, 'd'))
+        || (lic(t).plan == 'paid'
+            && (!('paidUntil' in lic(t)) || request.time < lic(t).paidUntil));
     }
     function feat(t, f) {
-      return !('plan' in station(t)) || station(t).plan == 'trial' || f in station(t).features;
+      return !('plan' in lic(t)) || lic(t).plan == 'trial' || f in lic(t).features;
     }
 
     function isMember(t) {
@@ -132,6 +138,8 @@ service cloud.firestore {
 
     match /stations/{t} {
       allow read: if isMember(t) || platformAdmin();
+      // members of an independent branch read the parent company doc (it holds their plan)
+      allow get: if signedIn() && exists(/databases/$(db)/documents/stations/$(t)/branchMembers/$(request.auth.uid));
       // the platform developer activates plans, extends trials and suspends companies
       allow update: if platformAdmin();
       allow create: if signedIn()
@@ -145,6 +153,36 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && !exists(/databases/$(db)/documents/trials/$(request.auth.uid))
         && getAfter(/databases/$(db)/documents/trials/$(request.auth.uid)).data.stationId == t;
+      // independent branch: created by the parent company's manager, no plan field (inherits the parent's),
+      // registered under the parent in the same batch. No branch of a branch.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'status', 'parentId', 'parentName', 'ownerUid', 'createdAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt == request.time
+        && owner(request.resource.data.parentId)
+        && licensed(request.resource.data.parentId)
+        && !('parentId' in station(request.resource.data.parentId))
+        && existsAfter(/databases/$(db)/documents/stations/$(request.resource.data.parentId)/childStations/$(t));
+      allow delete: if false;
+    }
+
+    // Registry of the company's independent branches.
+    match /stations/{t}/childStations/{c} {
+      allow read: if owner(t) || platformAdmin();
+      allow create: if owner(t) && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'createdAt'])
+        && getAfter(/databases/$(db)/documents/stations/$(c)).data.parentId == t;
+      allow update: if owner(t) && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'createdAt']);
+      allow delete: if false;
+    }
+
+    // People working in one of the company's independent branches (lets them read the parent's plan).
+    match /stations/{t}/branchMembers/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid) || owner(t) || platformAdmin();
+      allow create, update: if signedIn()
+        && request.resource.data.keys().hasOnly(['childId', 'createdAt'])
+        && station(request.resource.data.childId).parentId == t
+        && owner(request.resource.data.childId);
       allow delete: if false;
     }
 
@@ -166,7 +204,10 @@ service cloud.firestore {
       allow update: if platformAdmin();
       // first member of a brand-new trial station = its creator, as manager
       allow create: if signedIn() && request.auth.uid == uid && request.resource.data.uid == uid
-        && request.resource.data.role == 'manager' && request.resource.data.active == true
+        && (request.resource.data.role == 'manager'
+            || (request.resource.data.role == 'generalManager'
+                && 'parentId' in getAfter(/databases/$(db)/documents/stations/$(t)).data))
+        && request.resource.data.active == true
         && !exists(/databases/$(db)/documents/stations/$(t))
         && getAfter(/databases/$(db)/documents/stations/$(t)).data.ownerUid == uid;
       allow create, update: if owner(t) && licensed(t) && request.resource.data.uid == uid

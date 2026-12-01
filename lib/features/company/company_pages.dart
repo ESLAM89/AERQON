@@ -11,6 +11,7 @@ import '../../core/data/write_util.dart';
 import '../../core/export/branding_provider.dart';
 import '../auth/data/auth_repository.dart';
 import '../einvoice/data/invoice_repo.dart';
+import 'independent_branches.dart';
 import '../../core/license/license.dart';
 import '../../core/tenant/branch_scope.dart';
 import '../../core/theme/app_colors.dart';
@@ -228,17 +229,23 @@ class BranchesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final lic = ref.watch(licenseProvider);
     final branches = ref.watch(docsProvider('branches')).valueOrNull ?? const <Doc>[];
-    final full = lic.branchesCapReached(branches.where((b) => b.data['active'] != false).length);
+    final t = ref.watch(selectedTenantProvider);
+    final used = branches.where((b) => b.data['active'] != false).length;
+    final children = t == null || t.isIndependentBranch ? 0 : (ref.watch(childStationsProvider(t.tenantId)).valueOrNull?.length ?? 0);
+    // internal branches and independent branches both count toward the plan's branch limit
+    final full = lic.branchesCapReached(used + children);
     final current = ref.watch(selectedBranchProvider);
     return EntityPage(
       branchDef,
       canAdd: !full,
-      extra: full
-          ? Row(children: [
-              const Expanded(child: Text('وصلت للحد الأقصى للفروع في باقتك')),
-              TextButton(onPressed: () => context.push('/subscription'), child: const Text('ترقية')),
-            ])
-          : null,
+      extra: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        IndependentBranchesPanel(usedBranches: used),
+        if (full)
+          Row(children: [
+            const Expanded(child: Text('وصلت للحد الأقصى للفروع في باقتك')),
+            TextButton(onPressed: () => context.push('/subscription'), child: const Text('ترقية')),
+          ]),
+      ]),
       onTap: (d) => ref.read(selectedBranchProvider.notifier).select(current?.id == d.id ? null : BranchRef(d.id, d.s('name'))),
     );
   }

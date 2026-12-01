@@ -41,9 +41,12 @@ class StationPickerPage extends ConsumerWidget {
           final m = memberships[i];
           return Card(
             child: ListTile(
-              leading: const Icon(Icons.factory_outlined),
+              leading: Icon(m.isIndependentBranch ? Icons.store_mall_directory_rounded : Icons.factory_outlined),
               title: Text(m.stationName),
-              subtitle: Text(m.canEnter ? m.role.labelAr : 'الاشتراك غير فعّال - تواصل مع الإدارة'),
+              subtitle: Text([
+                if (m.isIndependentBranch) 'فرع مستقل - ${m.parentName}',
+                m.canEnter ? m.role.labelAr : 'الاشتراك غير فعّال - تواصل مع الإدارة',
+              ].join(' • ')),
               trailing: const Icon(Icons.chevron_left),
               enabled: m.canEnter,
               onTap: () => ref.read(selectedTenantProvider.notifier).state = m,

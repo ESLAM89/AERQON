@@ -20,8 +20,10 @@ class Doc {
 }
 
 class EntityRepo {
-  EntityRepo(this.tenantId, this.uid, {this.treasuryOn = true, this.branch});
+  EntityRepo(this.tenantId, this.uid, {this.treasuryOn = true, this.branch, this.userName = '', this.parentId = ''});
   final String tenantId, uid;
+  final String parentId; // parent company when this station is an independent branch
+  final String userName; // shown as "by" on every record this user creates
   final bool treasuryOn; // false when the finance feature is not licensed
   final BranchRef? branch; // active branch, stamped on branch-scoped documents
   FirebaseFirestore get _db => FirebaseFirestore.instance;
@@ -37,6 +39,7 @@ class EntityRepo {
         },
         'createdAt': FieldValue.serverTimestamp(),
         'createdBy': uid,
+        if (userName.isNotEmpty) 'createdByName': userName,
       };
 
   /// Bank movement + running balance of the bank account (atomic increment, safe offline).
@@ -407,6 +410,11 @@ class EntityRepo {
       'createdAt': FieldValue.serverTimestamp(),
     });
     b.update(col('joinRequests').doc(req.id), {'status': 'approved'});
+    // lets a member of an independent branch read the parent company's plan (the branch's license)
+    if (parentId.isNotEmpty) {
+      b.set(_db.collection('stations').doc(parentId).collection('branchMembers').doc(req.id),
+          {'childId': tenantId, 'createdAt': FieldValue.serverTimestamp()});
+    }
     return softWait(b.commit());
   }
 
@@ -441,9 +449,13 @@ class EntityRepo {
 
 final entityRepoProvider = Provider<EntityRepo>((ref) {
   final t = ref.watch(selectedTenantProvider);
-  final uid = ref.watch(authStateProvider).valueOrNull?.uid;
-  return EntityRepo(t?.tenantId ?? '', uid ?? '',
-      treasuryOn: ref.watch(licenseProvider).has('finance'), branch: ref.watch(selectedBranchProvider));
+  final user = ref.watch(authStateProvider).valueOrNull;
+  final name = (user?.displayName ?? '').trim();
+  return EntityRepo(t?.tenantId ?? '', user?.uid ?? '',
+      treasuryOn: ref.watch(licenseProvider).has('finance'),
+      branch: ref.watch(selectedBranchProvider),
+      userName: name.isNotEmpty ? name : (user?.email ?? '').split('@').first,
+      parentId: t?.parentId ?? '');
 });
 
 CollectionReference<Map<String, dynamic>>? _col(Ref ref, String c) {

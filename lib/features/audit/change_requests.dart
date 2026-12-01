@@ -38,6 +38,7 @@ const kEditableFields = <String, String>{
   'number': 'الرقم',
   'reference': 'المرجع',
   'notes': 'ملاحظات',
+  'voided': 'حذف (إلغاء) الحركة',
 };
 
 /// Ledger entries (treasury / bank) created by another record point to it with refType/refId.
@@ -54,6 +55,7 @@ Object? _plain(Object? v) => v is Timestamp ? v.toDate().toIso8601String() : v;
 String showValue(String field, Object? v) {
   if (v == null || '$v'.isEmpty) return '-';
   if (field == 'amount') return money(v is num ? v : num.tryParse('$v') ?? 0);
+  if (field == 'voided') return v == true ? 'محذوفة' : '-';
   if (field == 'date') return dateStr(v is String ? DateTime.tryParse(v) : v);
   return '$v';
 }
@@ -142,6 +144,7 @@ class ChangeRequestsRepo {
           final lp = <String, Object?>{};
           if (delta != 0) lp['amount'] = numOf(m['amount']) + delta;
           if (patch.containsKey('date')) lp['date'] = patch['date'];
+          if (patch['voided'] == true) lp['voided'] = true;
           if (lp.isEmpty) continue;
           b.update(l.reference, lp);
           if (delta != 0 && ledger == 'treasury') {
@@ -184,6 +187,61 @@ Future<void> requestEdit(BuildContext context, WidgetRef ref, String collection,
   await showSheet(context, _EditRequestSheet(collection: c, doc: doc));
 }
 
+/// Delete = a reviewed void: the amount becomes 0 (balances reversed) and the record is kept, marked deleted,
+/// so the audit trail stays complete. Needs the same approval as an edit (direct for the general manager).
+Future<void> requestVoid(BuildContext context, WidgetRef ref, String collection, Doc d) async {
+  final (c, id) = sourceOf(collection, d);
+  var doc = d;
+  if (c != collection || id != d.id) {
+    final s = await ref.read(entityRepoProvider).col(c).doc(id).get();
+    if (!s.exists) return;
+    doc = Doc(s.id, s.data()!);
+  }
+  if (!context.mounted) return;
+  if (doc.data['voided'] == true) {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('الحركة محذوفة بالفعل')));
+    return;
+  }
+  final direct = ref.read(activeRoleProvider) == StationRole.generalManager;
+  final reason = TextEditingController();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('حذف الحركة'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(
+            direct
+                ? 'سيتم حذف الحركة فوراً وعكس أثرها على الرصيد، وتبقى ظاهرة مشطوبة في السجل.'
+                : 'سيُرسَل طلب الحذف للاعتماد، وبعد الاعتماد يُعكس أثرها على الرصيد وتظهر مشطوبة.',
+            style: const TextStyle(fontSize: 13)),
+        const SizedBox(height: 10),
+        TextField(controller: reason, decoration: const InputDecoration(labelText: 'سبب الحذف (إلزامي)')),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+        FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size(100, 44), backgroundColor: AppColors.danger),
+          onPressed: () => reason.text.trim().isEmpty ? null : Navigator.pop(ctx, true),
+          child: Text(direct ? 'حذف' : 'إرسال طلب الحذف'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  final m = ScaffoldMessenger.of(context);
+  try {
+    final repo = ref.read(changeRequestsRepoProvider);
+    final rid = await repo.request(c, doc, {'amount': 0, 'voided': true}, reason.text.trim());
+    if (direct) {
+      final s = await ref.read(entityRepoProvider).col('changeRequests').doc(rid).get();
+      await repo.approve(Doc(s.id, s.data()!), note: 'حذف مباشر من المدير العام');
+    }
+    m.showSnackBar(SnackBar(content: Text(direct ? 'تم حذف الحركة وتعديل الرصيد' : 'تم إرسال طلب الحذف للاعتماد')));
+  } catch (e) {
+    m.showSnackBar(SnackBar(content: Text('$e'), backgroundColor: AppColors.danger));
+  }
+}
+
 class _EditRequestSheet extends ConsumerStatefulWidget {
   const _EditRequestSheet({required this.collection, required this.doc});
   final String collection;
@@ -193,7 +251,7 @@ class _EditRequestSheet extends ConsumerStatefulWidget {
 }
 
 class _EditRequestSheetState extends ConsumerState<_EditRequestSheet> {
-  late final _fields = [for (final k in kEditableFields.keys) if (widget.doc.data.containsKey(k)) k];
+  late final _fields = [for (final k in kEditableFields.keys) if (k != 'voided' && widget.doc.data.containsKey(k)) k];
   late final _c = {
     for (final k in _fields)
       if (k != 'date') k: TextEditingController(text: k == 'amount' ? '${widget.doc.n(k)}' : widget.doc.s(k)),

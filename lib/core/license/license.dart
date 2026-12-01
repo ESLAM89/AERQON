@@ -84,8 +84,17 @@ final stationDocProvider = StreamProvider<Map<String, dynamic>?>((ref) {
   return FirebaseFirestore.instance.collection('stations').doc(t.tenantId).snapshots().map((d) => d.data());
 });
 
+/// The document that carries the plan: the station itself, or for an independent branch its parent company
+/// (a branch has no plan of its own - it uses the company's subscription and limits).
+final licenseDocProvider = StreamProvider<Map<String, dynamic>?>((ref) {
+  final t = ref.watch(selectedTenantProvider);
+  if (t == null) return Stream.value(null);
+  final id = t.parentId.isNotEmpty ? t.parentId : t.tenantId;
+  return FirebaseFirestore.instance.collection('stations').doc(id).snapshots().map((d) => d.data());
+});
+
 final licenseProvider = Provider<License>((ref) {
-  final s = ref.watch(stationDocProvider);
+  final s = ref.watch(licenseDocProvider);
   if (s.isLoading && !s.hasValue) return License.loading;
   return License.from(s.valueOrNull);
 });
