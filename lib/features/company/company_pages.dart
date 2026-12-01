@@ -1,11 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/data/defs.dart';
-import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/data/write_util.dart';
 import '../../core/export/branding_provider.dart';
@@ -13,7 +10,6 @@ import '../auth/data/auth_repository.dart';
 import '../einvoice/data/invoice_repo.dart';
 import 'independent_branches.dart';
 import '../../core/license/license.dart';
-import '../../core/tenant/branch_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -223,30 +219,16 @@ class _CompanyPageState extends ConsumerState<CompanyPage> {
 }
 
 /// Branches of the company (multi-branch plans).
+/// Branches = independent stations: each one has its own treasury, customers, stock, staff and users.
 class BranchesPage extends ConsumerWidget {
   const BranchesPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lic = ref.watch(licenseProvider);
-    final branches = ref.watch(docsProvider('branches')).valueOrNull ?? const <Doc>[];
-    final t = ref.watch(selectedTenantProvider);
-    final used = branches.where((b) => b.data['active'] != false).length;
-    final children = t == null || t.isIndependentBranch ? 0 : (ref.watch(childStationsProvider(t.tenantId)).valueOrNull?.length ?? 0);
-    // internal branches and independent branches both count toward the plan's branch limit
-    final full = lic.branchesCapReached(used + children);
-    final current = ref.watch(selectedBranchProvider);
-    return EntityPage(
-      branchDef,
-      canAdd: !full,
-      extra: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        IndependentBranchesPanel(usedBranches: used),
-        if (full)
-          Row(children: [
-            const Expanded(child: Text('وصلت للحد الأقصى للفروع في باقتك')),
-            TextButton(onPressed: () => context.push('/subscription'), child: const Text('ترقية')),
-          ]),
+    return const NavyScaffold(
+      title: 'الفروع',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        IndependentBranchesPanel(usedBranches: 0),
       ]),
-      onTap: (d) => ref.read(selectedBranchProvider.notifier).select(current?.id == d.id ? null : BranchRef(d.id, d.s('name'))),
     );
   }
 }

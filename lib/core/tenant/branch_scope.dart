@@ -18,29 +18,20 @@ class BranchRef {
 
 /// Active branch of the selected company; null = all branches (consolidated view).
 /// Remembered per company on the device.
+/// Branches are now independent stations (see features/company/independent_branches.dart): each one has its
+/// own data, so there is no in-station branch filter any more. Kept (always null) for the code that reads it;
+/// a filter remembered on the device from older versions is cleared.
 class BranchController extends Notifier<BranchRef?> {
-  String get _key => 'branch_${ref.read(selectedTenantProvider)?.tenantId ?? ''}';
-
   @override
   BranchRef? build() {
     final t = ref.watch(selectedTenantProvider);
-    if (t == null) return null;
-    SharedPreferences.getInstance().then((p) {
-      final v = p.getStringList(_key);
-      if (v != null && v.length == 2 && state == null) state = BranchRef(v[0], v[1]);
-    });
+    if (t != null) {
+      SharedPreferences.getInstance().then((p) => p.remove('branch_${t.tenantId}'));
+    }
     return null;
   }
 
-  Future<void> select(BranchRef? b) async {
-    state = b;
-    final p = await SharedPreferences.getInstance();
-    if (b == null) {
-      await p.remove(_key);
-    } else {
-      await p.setStringList(_key, [b.id, b.name]);
-    }
-  }
+  Future<void> select(BranchRef? b) async {}
 }
 
 final selectedBranchProvider = NotifierProvider<BranchController, BranchRef?>(BranchController.new);

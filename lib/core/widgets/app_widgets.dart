@@ -5,12 +5,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/notifications/notifications.dart';
-import '../data/entity_repo.dart';
 import '../data/sync_status.dart';
 import '../license/license.dart';
 import '../config/app_config.dart';
 import '../modules/catalog.dart';
-import '../tenant/branch_scope.dart';
 import '../theme/app_colors.dart';
 import '../util/fmt.dart';
 
@@ -124,22 +122,34 @@ class SyncBadge extends ConsumerWidget {
   }
 }
 
-/// Branch selector chip (shown when the company has branches and the multi-branch feature).
+/// Station/branch switcher: the main company and its independent branches are separate stations,
+/// each with its own data. Shown when the user can enter more than one station of the same company.
 class BranchSwitcher extends ConsumerWidget {
   const BranchSwitcher({super.key, this.dense = false});
   final bool dense;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lic = ref.watch(licenseProvider);
-    final branches = ref.watch(branchListProvider);
-    if (branches.isEmpty || !lic.has('multiBranch')) return const SizedBox.shrink();
-    final cur = ref.watch(selectedBranchProvider);
-    return PopupMenuButton<BranchRef>(
+    final t = ref.watch(selectedTenantProvider);
+    if (t == null) return const SizedBox.shrink();
+    final root = t.parentId.isNotEmpty ? t.parentId : t.tenantId;
+    final group = [
+      for (final m in ref.watch(membershipsProvider).valueOrNull ?? const [])
+        if (m.canEnter && (m.tenantId == root || m.parentId == root)) m,
+    ];
+    if (group.length < 2) return const SizedBox.shrink();
+    return PopupMenuButton<String>(
       tooltip: 'الفرع',
-      onSelected: (b) => ref.read(selectedBranchProvider.notifier).select(b.id.isEmpty ? null : b),
+      onSelected: (id) {
+        final m = group.firstWhere((e) => e.tenantId == id);
+        if (m.tenantId != t.tenantId) ref.read(selectedTenantProvider.notifier).state = m;
+      },
       itemBuilder: (_) => [
-        const PopupMenuItem(value: BranchRef('', ''), child: Text('كل الفروع (مجمّع)')),
-        for (final b in branches) PopupMenuItem(value: b, child: Text(b.name)),
+        for (final m in group)
+          PopupMenuItem(
+            value: m.tenantId,
+            child: Text('${m.isIndependentBranch ? 'فرع: ' : 'الرئيسية: '}${m.stationName}',
+                style: TextStyle(fontWeight: m.tenantId == t.tenantId ? FontWeight.w800 : FontWeight.w400)),
+          ),
       ],
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 10, vertical: dense ? 4 : 7),
@@ -149,7 +159,7 @@ class BranchSwitcher extends ConsumerWidget {
           const SizedBox(width: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 120),
-            child: Text(cur?.name ?? 'كل الفروع',
+            child: Text(t.stationName,
                 overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.ink)),
           ),
           Icon(Icons.expand_more_rounded, size: 18, color: AppColors.muted),

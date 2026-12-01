@@ -100,6 +100,7 @@ class MorePage extends ConsumerWidget {
         tile(Icons.logout_rounded, 'تسجيل الخروج', () => ref.read(authRepositoryProvider).signOut(), color: AppColors.danger),
         const SizedBox(height: 8),
         Center(child: Text('${AppConfig.appName} - ${AppConfig.tagline}', style: TextStyle(fontSize: 11, color: AppColors.muted))),
+        Center(child: Text('الإصدار ${AppConfig.build}', style: TextStyle(fontSize: 11, color: AppColors.muted))),
       ]),
     );
   }
