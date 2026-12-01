@@ -4,6 +4,11 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
 
+    // The platform developer: a document platformAdmins/{uid} created by hand in the Firebase console.
+    function platformAdmin() {
+      return signedIn() && exists(/databases/$(db)/documents/platformAdmins/$(request.auth.uid));
+    }
+
     function memberDoc(t) {
       return get(/databases/$(db)/documents/stations/$(t)/members/$(request.auth.uid)).data;
     }
@@ -38,7 +43,9 @@ service cloud.firestore {
     }
 
     function owner(t)     { return roleIn(t, ['manager', 'generalManager']); }
-    function fin(t)       { return roleIn(t, ['manager', 'generalManager', 'accountant']); }
+    function fin(t)       { return roleIn(t, ['manager', 'generalManager', 'accountant', 'financeManager', 'auditor']); }
+    // may approve corrections to financial records (four-eyes review)
+    function approver(t)  { return roleIn(t, ['manager', 'generalManager', 'financeManager', 'auditor']); }
     function prodRead(t)  { return roleIn(t, ['manager', 'generalManager', 'execution', 'operations', 'fleet', 'accountant', 'reports']); }
     function prodWrite(t) { return licensed(t) && roleIn(t, ['manager', 'generalManager', 'execution', 'operations']); }
 
@@ -50,6 +57,7 @@ service cloud.firestore {
         || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
         || (c == 'invoices' && feat(t, 'einvoice') && roleIn(t, ['reports']))
         || (c in ['settings', 'branches'] && isMember(t))
+        || (c == 'attachments' && isMember(t))
         || (c == 'documents' && roleIn(t, ['manager', 'generalManager', 'accountant', 'reports']))
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodRead(t))
@@ -63,8 +71,8 @@ service cloud.firestore {
         || (c == 'customers' && fin(t))
         || (c in ['suppliers', 'supplierPayments'] && feat(t, 'finance')
             && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'operations']))
-        || (c in ['purchases', 'materials', 'materialIssues'] && feat(t, 'inventory')
-            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'operations']))
+        || (c in ['purchases', 'materials', 'materialIssues', 'stockAdjustments'] && feat(t, 'inventory')
+            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'operations', 'financeManager', 'auditor']))
         || (c in ['equipment', 'fuel', 'maintenance'] && feat(t, 'fleet')
             && roleIn(t, ['manager', 'generalManager', 'accountant', 'operations', 'fleet']));
     }
@@ -75,6 +83,9 @@ service cloud.firestore {
         || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
         || (c == 'settings' && fin(t))
         || (c == 'branches' && owner(t) && feat(t, 'multiBranch'))
+        || (c == 'attachments' && isMember(t)
+            && (resource == null ? request.resource.data.createdBy == request.auth.uid
+                                 : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note'])))
         // any member may archive a file they exported (index entry only; the file is in Storage)
         || (c == 'documents' && isMember(t) && request.resource.data.createdBy == request.auth.uid)
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
@@ -86,8 +97,8 @@ service cloud.firestore {
         || (c == 'customers' && fin(t))
         || (c in ['suppliers', 'supplierPayments'] && fin(t) && (feat(t, 'finance') || feat(t, 'inventory')))
         || (c in ['suppliers'] && feat(t, 'inventory') && roleIn(t, ['storekeeper']))
-        || (c in ['purchases', 'materials', 'materialIssues'] && feat(t, 'inventory')
-            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper']))
+        || (c in ['purchases', 'materials', 'materialIssues', 'stockAdjustments'] && feat(t, 'inventory')
+            && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'financeManager']))
         || (c in ['equipment', 'fuel', 'maintenance'] && feat(t, 'fleet')
             && roleIn(t, ['manager', 'generalManager', 'operations', 'fleet'])));
     }
@@ -107,14 +118,22 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['email', 'displayName', 'requestedRole', 'createdAt', 'lastLoginAt'])
         && (!('requestedRole' in request.resource.data)
             || request.resource.data.requestedRole in ['generalManager', 'manager', 'lab', 'operations',
-               'storekeeper', 'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution']);
+               'storekeeper', 'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution',
+               'financeManager', 'auditor']);
       allow delete: if false;
     }
 
     // Station documents: members read; only a first-time trial can be created by the app.
     // Changing plan / paidUntil / features / limits is done by the platform owner in the console.
+    match /platformAdmins/{uid} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
     match /stations/{t} {
-      allow read: if isMember(t);
+      allow read: if isMember(t) || platformAdmin();
+      // the platform developer activates plans, extends trials and suspends companies
+      allow update: if platformAdmin();
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['name', 'status', 'plan', 'trialDays', 'features', 'limits', 'ownerUid', 'createdAt'])
         && request.resource.data.ownerUid == request.auth.uid
@@ -126,13 +145,13 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && !exists(/databases/$(db)/documents/trials/$(request.auth.uid))
         && getAfter(/databases/$(db)/documents/trials/$(request.auth.uid)).data.stationId == t;
-      allow update, delete: if false;
+      allow delete: if false;
     }
 
     // Owner asks to unlock paid features; activation is done by the platform owner.
     match /stations/{t}/upgradeRequests/{id} {
       allow create: if owner(t) && request.resource.data.keys().hasOnly(['features', 'email', 'createdAt']);
-      allow read: if owner(t);
+      allow read: if owner(t) || platformAdmin();
       allow update, delete: if false;
     }
 
@@ -143,7 +162,8 @@ service cloud.firestore {
 
     // Only the station manager grants roles.
     match /stations/{t}/members/{uid} {
-      allow read: if owner(t);
+      allow read: if owner(t) || platformAdmin();
+      allow update: if platformAdmin();
       // first member of a brand-new trial station = its creator, as manager
       allow create: if signedIn() && request.auth.uid == uid && request.resource.data.uid == uid
         && request.resource.data.role == 'manager' && request.resource.data.active == true
@@ -151,7 +171,8 @@ service cloud.firestore {
         && getAfter(/databases/$(db)/documents/stations/$(t)).data.ownerUid == uid;
       allow create, update: if owner(t) && licensed(t) && request.resource.data.uid == uid
         && request.resource.data.role in ['generalManager', 'manager', 'lab', 'operations', 'storekeeper',
-             'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution', 'viewer'];
+             'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution', 'viewer',
+             'financeManager', 'auditor'];
       allow delete: if false;
     }
 
@@ -173,6 +194,8 @@ service cloud.firestore {
 
     match /stations/{t}/tickets/{id} {
       allow read: if prodRead(t);
+      // the document id is derived from the ticket number: a duplicate number is a write to an existing
+      // document, i.e. an update, and updates may only change the status / invoice link
       allow create: if prodWrite(t) && request.resource.data.qty is number && request.resource.data.qty > 0;
       allow update: if (prodWrite(t)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
@@ -189,10 +212,55 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalSales']);
     }
 
+    // In-app notifications: any member reads them and may only add himself to readBy.
+    // A user asking to join (not a member yet) may announce his own request to the managers.
+    match /stations/{t}/notifications/{id} {
+      allow read: if isMember(t);
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid
+        && (isMember(t) || (request.resource.data.type == 'joinRequest'
+            && exists(/databases/$(db)/documents/stations/$(t)/joinRequests/$(request.auth.uid))));
+      allow update: if isMember(t) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy']);
+      allow delete: if false;
+    }
+
+    // Corrections to financial records: finance staff ask, a different approver decides.
+    match /stations/{t}/changeRequests/{id} {
+      allow read: if fin(t);
+      allow create: if licensed(t) && fin(t) && request.resource.data.requestedBy == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if licensed(t) && approver(t) && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.decidedBy == request.auth.uid
+        && (resource.data.requestedBy != request.auth.uid || roleIn(t, ['generalManager']));
+      allow delete: if false;
+    }
+
+    // Work orders: station manager / execution issue, operators answer and run them.
+    match /stations/{t}/workOrders/{id} {
+      allow read: if roleIn(t, ['manager', 'generalManager', 'execution', 'operations', 'fleet', 'accountant', 'financeManager', 'reports']);
+      allow create: if licensed(t) && roleIn(t, ['manager', 'generalManager', 'execution'])
+        && request.resource.data.status == 'pending' && request.resource.data.createdBy == request.auth.uid;
+      allow update: if licensed(t) && roleIn(t, ['manager', 'generalManager', 'execution', 'operations']);
+      allow delete: if false;
+    }
+
+    // Stock counts: storekeeper / finance prepare, only the station manager approves.
+    match /stations/{t}/stockCounts/{id} {
+      allow read: if roleIn(t, ['manager', 'generalManager', 'storekeeper', 'accountant', 'financeManager', 'auditor']);
+      allow create, update: if licensed(t) && roleIn(t, ['manager', 'generalManager', 'storekeeper', 'accountant', 'financeManager', 'auditor'])
+        && (!(request.resource.data.status in ['approved', 'rejected']) || owner(t));
+      allow delete: if false;
+    }
+
     // Everything else in a station, by group. Deleting is never allowed (use active=false / reversing entries).
+    // Per-person overrides set by the manager: allowCollections grant, denyCollections refuse.
+    function granted(t, c) { return isMember(t) && c in memberDoc(t).get('allowCollections', []); }
+    function denied(t, c)  { return isMember(t) && c in memberDoc(t).get('denyCollections', [])
+                                && !roleIn(t, ['generalManager']); }
+
     match /stations/{t}/{coll}/{id} {
-      allow read: if canRead(t, coll);
-      allow create, update: if canWrite(t, coll);
+      allow read: if (canRead(t, coll) || granted(t, coll)) && !denied(t, coll);
+      allow create, update: if ((canWrite(t, coll) || (licensed(t) && granted(t, coll))) && !denied(t, coll));
       allow delete: if false;
     }
   }

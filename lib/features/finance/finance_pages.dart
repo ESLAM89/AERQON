@@ -1,9 +1,13 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
+import '../../core/attachments/attachments.dart';
+import '../audit/change_requests.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/export/export_service.dart';
 import '../../core/export/export_table.dart';
@@ -29,10 +33,11 @@ class SuppliersPage extends StatelessWidget {
 }
 
 class LedgerRow {
-  LedgerRow(this.date, this.label, this.debit, this.credit);
+  LedgerRow(this.date, this.label, this.debit, this.credit, {this.source});
   final DateTime date;
   final String label;
   final double debit, credit; // debit increases the balance, credit reduces it
+  final (String, Doc)? source; // editable financial record behind this row
 }
 
 /// Account statement as an export table (running balance included).
@@ -68,12 +73,12 @@ class _Sum extends StatelessWidget {
       );
 }
 
-class _Ledger extends StatelessWidget {
+class _Ledger extends ConsumerWidget {
   const _Ledger(this.opening, this.rows);
   final double opening;
   final List<LedgerRow> rows;
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final sorted = [...rows]..sort((a, b) => a.date.compareTo(b.date));
     var run = opening;
     final tiles = <Widget>[];
@@ -86,6 +91,7 @@ class _Ledger extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           title: Text(r.label, style: const TextStyle(fontWeight: FontWeight.w700)),
           subtitle: Text(dateStr(r.date)),
+          onLongPress: r.source == null ? null : () => requestEdit(context, ref, r.source!.$1, r.source!.$2),
           trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(r.debit > 0 ? '+ ${money(r.debit)}' : '- ${money(r.credit)}',
                 style: TextStyle(fontWeight: FontWeight.w800, color: r.debit > 0 ? AppColors.warning : AppColors.success)),
@@ -114,14 +120,15 @@ class CustomerDetailPage extends ConsumerWidget {
     final invs = ref.watch(licenseProvider).has('einvoice')
         ? (ref.watch(docsWhereProvider(('invoices', 'customerId', id))).valueOrNull ?? const <Doc>[])
         : const <Doc>[];
-    if (c == null) return NavyScaffold(title: 'العميل', child: const Center(child: CircularProgressIndicator()));
+    if (c == null) return const NavyScaffold(title: 'العميل', child: Center(child: CircularProgressIndicator()));
     final rows = [
       for (final t in tickets)
         LedgerRow(t.d('createdAt') ?? DateTime.now(),
             'بون ${t.s('ticketNo')} - ${money(t.n('qty'))} م³ × ${money(t.n('unitPrice'))}', t.n('qty') * t.n('unitPrice'), 0),
       for (final p in pays)
         LedgerRow(p.d('date') ?? DateTime.now(),
-            'دفعة ${_methodAr(p.s('method'))}${p.s('notes').isEmpty ? '' : ' - ${p.s('notes')}'}', 0, p.n('amount')),
+            'دفعة ${_methodAr(p.s('method'))}${p.s('notes').isEmpty ? '' : ' - ${p.s('notes')}'}', 0, p.n('amount'),
+            source: ('customerPayments', p)),
       // issued invoices: only the part not already billed through tickets (taxes, manual lines)
       for (final i in invs)
         if (i.s('status') == 'issued' && i.n('receivableDelta') != 0)
@@ -149,7 +156,7 @@ class CustomerDetailPage extends ConsumerWidget {
           _Sum('المتبقي', money(opening + sales - paid), AppColors.danger),
         ]),
         Panel(child: Text('الكميات: ${money(qty)} م³ في ${tickets.length} بون${c.s('project').isEmpty ? '' : ' - ${c.s('project')}'}')),
-        const SectionTitle('كشف الحساب'),
+        SectionTitle('كشف الحساب', trailing: Text('اضغط مطولاً على حركة لتعديلها', style: TextStyle(fontSize: 11, color: AppColors.muted))),
         _Ledger(opening, rows),
       ]),
     );
@@ -247,14 +254,14 @@ class SupplierDetailPage extends ConsumerWidget {
     final s = ref.watch(docProvider(('suppliers', id))).valueOrNull;
     final buys = ref.watch(docsWhereProvider(('purchases', 'supplierId', id))).valueOrNull ?? const <Doc>[];
     final pays = ref.watch(docsWhereProvider(('supplierPayments', 'supplierId', id))).valueOrNull ?? const <Doc>[];
-    if (s == null) return NavyScaffold(title: 'المورد', child: const Center(child: CircularProgressIndicator()));
+    if (s == null) return const NavyScaffold(title: 'المورد', child: Center(child: CircularProgressIndicator()));
     final rows = [
       for (final b in buys)
         LedgerRow(b.d('date') ?? DateTime.now(),
             '${b.s('materialName')} - ${money(b.n('qty'))} ${b.s('unit')} × ${money(b.n('unitPrice'))}${b.n('vat') > 0 ? ' + ض.ق.م ${money(b.n('vat'))}' : ''}',
             b.n('total'), 0),
       for (final p in pays)
-        LedgerRow(p.d('date') ?? DateTime.now(), 'سداد ${_methodAr(p.s('method'))}', 0, p.n('amount')),
+        LedgerRow(p.d('date') ?? DateTime.now(), 'سداد ${_methodAr(p.s('method'))}', 0, p.n('amount'), source: ('supplierPayments', p)),
     ];
     final total = rows.fold<double>(0, (a, r) => a + r.debit);
     final paid = rows.fold<double>(0, (a, r) => a + r.credit);
@@ -281,7 +288,7 @@ class SupplierDetailPage extends ConsumerWidget {
           const SizedBox(width: 10),
           _Sum('المتبقي له', money(opening + total - paid), AppColors.danger),
         ]),
-        const SectionTitle('كشف الحساب'),
+        SectionTitle('كشف الحساب', trailing: Text('اضغط مطولاً على حركة لتعديلها', style: TextStyle(fontSize: 11, color: AppColors.muted))),
         _Ledger(opening, rows),
       ]),
     );
@@ -299,34 +306,76 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
   final _qty = TextEditingController();
   final _price = TextEditingController();
   final _invNo = TextEditingController();
+  final _deliveryNo = TextEditingController();
+  final _truck = TextEditingController();
+  final _tare = TextEditingController();
+  final _gross = TextEditingController();
+  final _notes = TextEditingController();
   String? _mat;
   double _vat = 14;
+  bool _scale = true; // weighed on the weighbridge
   DateTime _date = DateTime.now();
+  Uint8List? _photo;
 
   @override
   void dispose() {
-    _qty.dispose();
-    _price.dispose();
-    _invNo.dispose();
+    for (final c in [_qty, _price, _invNo, _deliveryNo, _truck, _tare, _gross, _notes]) {
+      c.dispose();
+    }
     super.dispose();
+  }
+
+  double get _netKg => (parseNum(_gross.text) ?? 0) - (parseNum(_tare.text) ?? 0);
+
+  /// Net weight converted to the material's unit (ton / kg); other units are typed by hand.
+  void _syncQty(Doc? m) {
+    if (!_scale || m == null || _netKg <= 0) return;
+    final unit = m.s('unit');
+    if (unit == 'طن') _qty.text = (_netKg / 1000).toStringAsFixed(3);
+    if (unit == 'كجم') _qty.text = _netKg.toStringAsFixed(0);
+  }
+
+  Future<void> _save(List<Doc> mats) async {
+    if (_scale && _netKg <= 0) throw 'الوزن المحمّل لازم يكون أكبر من الوزن الفارغ';
+    final repo = ref.read(entityRepoProvider);
+    final id = await repo.addPurchase(
+      supplier: widget.supplier,
+      material: mats.firstWhere((m) => m.id == _mat),
+      qty: parseNum(_qty.text)!,
+      unitPrice: parseNum(_price.text)!,
+      date: _date,
+      vatRate: _vat,
+      supplierInvoiceNo: _invNo.text.trim(),
+      extra: {
+        'deliveryNo': _deliveryNo.text.trim(),
+        'truckNo': _truck.text.trim(),
+        'notes': _notes.text.trim(),
+        if (_scale) 'tareKg': parseNum(_tare.text) ?? 0,
+        if (_scale) 'grossKg': parseNum(_gross.text) ?? 0,
+        if (_scale) 'netKg': _netKg,
+      },
+    );
+    if (_photo != null) await ref.read(attachmentsRepoProvider).add('purchases', id, _photo!, note: 'بون التوريد ${_deliveryNo.text.trim()}', kind: 'deliveryTicket');
   }
 
   @override
   Widget build(BuildContext context) {
     final mats = ref.watch(docsProvider('materials')).valueOrNull ?? const <Doc>[];
+    final mat = mats.where((m) => m.id == _mat).firstOrNull;
     final net = (parseNum(_qty.text) ?? 0) * (parseNum(_price.text) ?? 0);
     final total = net * (1 + _vat / 100);
+    Widget num(TextEditingController c, String label) => Expanded(
+          child: TextFormField(
+            controller: c,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(labelText: label, isDense: true),
+            onChanged: (_) => setState(() => _syncQty(mat)),
+            validator: (v) => _scale && (parseNum(v ?? '') ?? 0) <= 0 ? 'مطلوب' : null,
+          ),
+        );
     return SheetForm(
       title: 'توريد من ${widget.supplier.s('name')}',
-      onSave: () => ref.read(entityRepoProvider).addPurchase(
-            supplier: widget.supplier,
-            material: mats.firstWhere((m) => m.id == _mat),
-            qty: parseNum(_qty.text)!,
-            unitPrice: parseNum(_price.text)!,
-            date: _date,
-            vatRate: _vat,
-            supplierInvoiceNo: _invNo.text.trim(),
-          ),
+      onSave: () => _save(mats),
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -335,11 +384,34 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'نوع الخامة (من المخزن)'),
             items: [for (final m in mats) DropdownMenuItem(value: m.id, child: Text('${m.s('name')} (${m.s('unit')})'))],
-            onChanged: (v) => setState(() => _mat = v),
+            onChanged: (v) => setState(() {
+              _mat = v;
+              _syncQty(mats.where((m) => m.id == v).firstOrNull);
+            }),
             validator: (v) => v == null ? 'أضف الخامة من المخازن أولاً ثم اخترها' : null,
           ),
         ),
-        Focus(onFocusChange: (_) => setState(() {}), child: appField(_qty, 'الكمية', number: true)),
+        Row(children: [
+          Expanded(child: appField(_deliveryNo, 'رقم بون التوريد', required: false)),
+          const SizedBox(width: 10),
+          Expanded(child: appField(_truck, 'رقم السيارة', required: false)),
+        ]),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: _scale,
+          onChanged: (v) => setState(() => _scale = v),
+          title: const Text('وزن بالميزان'),
+          subtitle: Text('الصافي = الوزن المحمّل − الوزن الفارغ', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        ),
+        if (_scale) ...[
+          Row(children: [num(_tare, 'الوزن فارغ (كجم)'), const SizedBox(width: 10), num(_gross, 'الوزن محمّل (كجم)')]),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text('صافي النقلة: ${money(_netKg)} كجم${mat?.s('unit') == 'طن' ? ' = ${(_netKg / 1000).toStringAsFixed(3)} طن' : ''}',
+                style: TextStyle(fontWeight: FontWeight.w800, color: _netKg > 0 ? AppColors.success : AppColors.danger)),
+          ),
+        ],
+        Focus(onFocusChange: (_) => setState(() {}), child: appField(_qty, 'الكمية ${mat == null ? '' : '(${mat.s('unit')})'}', number: true)),
         Focus(onFocusChange: (_) => setState(() {}), child: appField(_price, 'سعر الوحدة', number: true)),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -351,6 +423,25 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
         ),
         appField(_invNo, 'رقم فاتورة المورد (للإقرار الضريبي)', required: false),
         DateField(label: 'التاريخ', onChanged: (d) => _date = d),
+        appField(_notes, 'ملاحظات', required: false),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(children: [
+            if (_photo != null)
+              ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(_photo!, width: 64, height: 64, fit: BoxFit.cover)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final b = await pickPhoto(context);
+                  if (b != null) setState(() => _photo = b);
+                },
+                icon: const Icon(Icons.add_a_photo_rounded),
+                label: Text(_photo == null ? 'صورة بون التوريد' : 'تغيير الصورة'),
+              ),
+            ),
+          ]),
+        ),
         Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Text('الإجمالي شامل الضريبة: ${money(total)} ج.م - الكمية تُضاف لرصيد المخزن',
@@ -445,6 +536,7 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
               child: ListTile(
                 dense: true,
                 contentPadding: EdgeInsets.zero,
+                onLongPress: () => requestEdit(context, ref, 'treasury', today[i]),
                 title: Text(today[i].s('statement'), style: const TextStyle(fontWeight: FontWeight.w800)),
                 subtitle: Text([
                   if (today[i].s('person').isNotEmpty) '${today[i].s('type') == 'in' ? 'الدافع' : 'المستلم'}: ${today[i].s('person')}',

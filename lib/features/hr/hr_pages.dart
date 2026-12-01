@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,8 +8,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/data/entity_repo.dart';
+import '../audit/change_requests.dart';
 import '../../core/export/export_service.dart';
 import '../../core/export/export_table.dart';
+import 'domain/punches.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -21,10 +26,10 @@ class EmployeesPage extends StatelessWidget {
       );
 }
 
-class AdvancesPage extends StatelessWidget {
+class AdvancesPage extends ConsumerWidget {
   const AdvancesPage({super.key});
   @override
-  Widget build(BuildContext context) => EntityPage(advanceDef);
+  Widget build(BuildContext context, WidgetRef ref) => EntityPage(advanceDef, onEdit: (d) => requestEdit(context, ref, 'advances', d));
 }
 
 class LeavesPage extends ConsumerWidget {
@@ -89,6 +94,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       title: 'الحضور والانصراف',
       scroll: false,
       actions: [
+        IconButton(tooltip: 'استيراد من جهاز البصمة', icon: const Icon(Icons.fingerprint_rounded), onPressed: () => importPunches(context, ref)),
         ExportButton(
           category: 'الموارد البشرية',
           table: () => ExportTable(
@@ -179,16 +185,27 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
     final att = ref.watch(docsWhereProvider(('attendance', 'month', mk))).valueOrNull ?? const <Doc>[];
     final advs = (ref.watch(docsProvider('advances')).valueOrNull ?? const <Doc>[]).where((a) => sameMonth(a.d('date'), _m)).toList();
     final adjs = (ref.watch(docsProvider('adjustments')).valueOrNull ?? const <Doc>[]).where((a) => sameMonth(a.d('date'), _m)).toList();
-    final leaves = (ref.watch(docsProvider('leaves')).valueOrNull ?? const <Doc>[]).where((l) => l.s('status') == 'approved' && l.s('type') == 'unpaid').toList();
+    final leaves = (ref.watch(docsProvider('leaves')).valueOrNull ?? const <Doc>[]).where((l) => l.s('status') == 'approved').toList();
     final paid = {for (final p in ref.watch(docsWhereProvider(('salaryPayments', 'month', mk))).valueOrNull ?? const <Doc>[]) p.s('employeeId'): p};
+
+    bool within(String day, Doc l) {
+      final d = DateTime.tryParse(day), f = l.d('from'), t = l.d('to');
+      if (d == null || f == null || t == null) return false;
+      return !d.isBefore(DateTime(f.year, f.month, f.day)) && !d.isAfter(DateTime(t.year, t.month, t.day));
+    }
 
     Map<String, dynamic> slip(Doc e) {
       final base = e.n('baseSalary');
       final mine = att.where((a) => a.s('employeeId') == e.id);
-      var absent = mine.where((a) => a.s('status') == 'absent').length;
-      for (final l in leaves.where((l) => l.s('employeeId') == e.id)) {
+      final myLeaves = leaves.where((l) => l.s('employeeId') == e.id).toList();
+      final unpaidLeaves = myLeaves.where((l) => l.s('type') == 'unpaid').toList();
+      // Absences are deducted, except days covered by an approved leave: paid leaves (annual, sick, casual)
+      // are never deducted, unpaid leave days are deducted on their own line below.
+      final absent = mine.where((a) => a.s('status') == 'absent' && !myLeaves.any((l) => within(a.s('date'), l))).length;
+      var unpaidDays = 0;
+      for (final l in unpaidLeaves) {
         final f = l.d('from'), t = l.d('to');
-        if (f != null && t != null) absent += _overlapDays(f, t, _m);
+        if (f != null && t != null) unpaidDays += _overlapDays(f, t, _m);
       }
       final otHours = mine.fold<double>(0, (a, x) => a + x.n('overtimeHours'));
       final otPay = otHours * e.n('overtimeRate');
@@ -196,9 +213,11 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
       final pen = adjs.where((a) => a.s('employeeId') == e.id && a.s('kind') == 'penalty').fold<double>(0, (a, x) => a + x.n('amount'));
       final adv = advs.where((a) => a.s('employeeId') == e.id).fold<double>(0, (a, x) => a + x.n('amount'));
       final absDed = base / 30 * absent;
+      final unpaidDed = base / 30 * unpaidDays;
       return {
-        'base': base, 'absentDays': absent, 'absenceDeduction': absDed, 'overtimeHours': otHours, 'overtimePay': otPay,
-        'bonuses': bonus, 'penalties': pen, 'advances': adv, 'net': base - absDed + otPay + bonus - pen - adv,
+        'base': base, 'absentDays': absent, 'absenceDeduction': absDed, 'unpaidLeaveDays': unpaidDays, 'unpaidLeaveDeduction': unpaidDed,
+        'overtimeHours': otHours, 'overtimePay': otPay, 'bonuses': bonus, 'penalties': pen, 'advances': adv,
+        'net': base - absDed - unpaidDed + otPay + bonus - pen - adv,
       };
     }
 
@@ -217,14 +236,15 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
             company: company,
             columns: const [
               ExportColumn('العامل'), ExportColumn('الأساسي', numeric: true), ExportColumn('أيام الغياب', numeric: true), ExportColumn('خصم الغياب', numeric: true),
+              ExportColumn('بدون مرتب (يوم)', numeric: true), ExportColumn('خصم بدون مرتب', numeric: true),
               ExportColumn('الإضافي', numeric: true), ExportColumn('مكافآت', numeric: true), ExportColumn('جزاءات', numeric: true), ExportColumn('سلف', numeric: true),
               ExportColumn('الصافي', numeric: true), ExportColumn('الحالة'),
             ],
             rows: [
               for (final e in emps)
-                [e.s('name'), v(e, 'base'), v(e, 'absentDays'), v(e, 'absenceDeduction'), v(e, 'overtimePay'), v(e, 'bonuses'), v(e, 'penalties'), v(e, 'advances'), v(e, 'net'), paid[e.id] != null ? 'تم الصرف' : 'لم يُصرف'],
+                [e.s('name'), v(e, 'base'), v(e, 'absentDays'), v(e, 'absenceDeduction'), v(e, 'unpaidLeaveDays'), v(e, 'unpaidLeaveDeduction'), v(e, 'overtimePay'), v(e, 'bonuses'), v(e, 'penalties'), v(e, 'advances'), v(e, 'net'), paid[e.id] != null ? 'تم الصرف' : 'لم يُصرف'],
             ],
-            totals: ['الإجمالي', null, null, null, null, null, null, null, totalNet, null],
+            totals: ['الإجمالي', null, null, null, null, null, null, null, null, null, totalNet, null],
           ),
         ),
       ],
@@ -260,6 +280,7 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
                         children: [
                           _row('الراتب الأساسي', money(s['base'] as double)),
                           _row('أيام الغياب (${s['absentDays']})', '- ${money(s['absenceDeduction'] as double)}'),
+                          _row('إجازة بدون مرتب (${s['unpaidLeaveDays']} يوم)', '- ${money(s['unpaidLeaveDeduction'] as double)}'),
                           _row('إضافي (${money(s['overtimeHours'] as double)} ساعة)', '+ ${money(s['overtimePay'] as double)}'),
                           _row('مكافآت', '+ ${money(s['bonuses'] as double)}'),
                           _row('جزاءات', '- ${money(s['penalties'] as double)}'),
@@ -297,4 +318,63 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
           Text(v, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600)),
         ]),
       );
+}
+
+
+/// Imports the attendance log exported from a fingerprint device (CSV / Excel): first punch = check-in,
+/// last punch = check-out. Employees are matched by their device number (fingerprintId), then by name.
+Future<void> importPunches(BuildContext context, WidgetRef ref) async {
+  final m = ScaffoldMessenger.of(context);
+  final picked = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['csv', 'xlsx', 'txt', 'dat']);
+  final file = picked.firstOrNull;
+  if (file == null) return;
+  final bytes = await file.readAsBytes();
+  final ext = (file.extension ?? '').toLowerCase();
+  final text = ext == 'xlsx' ? null : utf8.decode(bytes, allowMalformed: true);
+  final List<Punch> punches;
+  var bad = 0;
+  if (ext == 'dat') {
+    punches = parseDatLog(text!); // ZKTeco attlog.dat (no header)
+  } else {
+    (punches, bad) = parsePunches(ext == 'xlsx' ? excelRows(bytes) : parseCsv(text!));
+  }
+  if (punches.isEmpty) {
+    m.showSnackBar(const SnackBar(content: Text('لم يتم التعرف على سجلات في الملف. يجب أن يحتوي على رقم الموظف والتاريخ والوقت.'), backgroundColor: AppColors.danger));
+    return;
+  }
+  final days = groupPunches(punches);
+  final emps = ref.read(docsProvider('employees')).valueOrNull ?? const <Doc>[];
+  Doc? match(DayAttendance d) =>
+      emps.where((e) => e.s('fingerprintId').isNotEmpty && e.s('fingerprintId') == d.deviceId).firstOrNull ??
+      (d.name.isEmpty ? null : emps.where((e) => e.s('name').trim() == d.name).firstOrNull);
+  final matched = [for (final d in days) if (match(d) != null) (d, match(d)!)];
+  final unknown = {for (final d in days) if (match(d) == null) d.name.isEmpty ? d.deviceId : '${d.deviceId} (${d.name})'};
+  if (!context.mounted) return;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: Text('استيراد ${file.name}'),
+      content: SingleChildScrollView(
+        child: Text('${punches.length} بصمة في ${days.length} يوم-موظف.\n'
+            'سيتم تسجيل ${matched.length} يوم حضور لموظفين معروفين.\n'
+            '${unknown.isEmpty ? '' : 'أرقام غير مربوطة بموظف (${unknown.length}): ${unknown.take(15).join('، ')}\nاكتب رقم البصمة في بيانات الموظف ثم أعد الاستيراد.\n'}'
+            '${bad > 0 ? 'صفوف غير مقروءة: $bad' : ''}'),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: matched.isEmpty ? null : () => Navigator.pop(context, true), child: const Text('استيراد')),
+      ],
+    ),
+  );
+  if (ok != true) return;
+  final repo = ref.read(entityRepoProvider);
+  for (final (d, e) in matched) {
+    await repo.setAttendance(e, d.day, {
+      'status': 'present',
+      'checkIn': Timestamp.fromDate(d.checkIn),
+      if (d.checkOut != null) 'checkOut': Timestamp.fromDate(d.checkOut!),
+      'source': 'fingerprint',
+    });
+  }
+  m.showSnackBar(SnackBar(content: Text('تم تسجيل ${matched.length} يوم حضور من جهاز البصمة')));
 }

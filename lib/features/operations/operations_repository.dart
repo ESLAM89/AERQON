@@ -116,6 +116,30 @@ class OperationsRepository {
 
   Future<void> setPourStatus(String id, PourStatus s) => softWait(_c('pours').doc(id).update({'status': s.name}));
 
+  /// Ticket document id: one id per ticket number and branch, so the same number can never be saved twice
+  /// (a second write to an existing id is an update, which the security rules refuse).
+  String ticketDocId(String ticketNo) {
+    final no = ticketNo.trim().toUpperCase().replaceAll(RegExp(r'\s+'), '').replaceAll(RegExp(r'[/\\.#\[\]]'), '-');
+    return 'T_${branch?.id ?? 'main'}_$no';
+  }
+
+  /// Throws an Arabic message if this ticket number already exists (server when reachable, else local cache).
+  Future<void> ensureTicketIsNew(String ticketNo) async {
+    if (ticketNo.trim().isEmpty) throw 'رقم البون مطلوب';
+    final ref = _c('tickets').doc(ticketDocId(ticketNo));
+    DocumentSnapshot<Map<String, dynamic>>? snap;
+    try {
+      snap = await ref.get().timeout(const Duration(seconds: 3));
+    } catch (_) {
+      try {
+        snap = await ref.get(const GetOptions(source: Source.cache)); // offline: what this device has seen
+      } catch (_) {
+        snap = null; // not in the cache: unknown, the security rules still refuse a duplicate on sync
+      }
+    }
+    if (snap != null && snap.exists) throw 'البون رقم ${ticketNo.trim()} مسجل من قبل (${snap.data()?['customerName'] ?? ''}). لا يمكن تكرار رقم البون.';
+  }
+
   /// Ticket + pour totals + customer's sales total in ONE batch (works offline).
   /// Totals come from the pour as last seen on this device; increments keep sales exact.
   Future<void> addTicket({
@@ -124,14 +148,15 @@ class OperationsRepository {
     required String driverName,
     required String truckNo,
     required double qty,
-  }) {
+  }) async {
+    await ensureTicketIsNew(ticketNo);
     final pourRef = _c('pours').doc(pour.id);
     final prev = pour.deliveredQty;
     final total = prev + qty;
     final price = pour.pricePerM3;
     final b = _db.batch();
-    b.set(_c('tickets').doc(), {
-      'ticketNo': ticketNo,
+    b.set(_c('tickets').doc(ticketDocId(ticketNo)), {
+      'ticketNo': ticketNo.trim(),
       'pourId': pour.id,
       'customerId': pour.customerId,
       'customerName': pour.customerName,

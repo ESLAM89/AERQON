@@ -294,7 +294,7 @@ class _QuotationEditorPageState extends ConsumerState<QuotationEditorPage> {
     _load();
     final customers = ref.watch(docsProvider('customers')).valueOrNull ?? const <Doc>[];
     final brand = ref.watch(brandingProvider);
-    if (!_loaded) return NavyScaffold(title: 'عرض سعر', child: const Center(child: CircularProgressIndicator()));
+    if (!_loaded) return const NavyScaffold(title: 'عرض سعر', child: Center(child: CircularProgressIndicator()));
     return NavyScaffold(
       title: _number.isEmpty ? 'عرض سعر جديد' : 'عرض سعر $_number',
       actions: [

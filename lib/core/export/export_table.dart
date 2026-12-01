@@ -178,7 +178,7 @@ Future<Uint8List> toPdf(ExportTable t, {required ByteData regular, required Byte
       pw.Row(children: [
         pw.Expanded(
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            if (t.company.isNotEmpty) pw.Text(t.company, style: pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
+            if (t.company.isNotEmpty) pw.Text(t.company, style: const pw.TextStyle(fontSize: 11, color: PdfColors.grey700)),
             pw.Text(t.title, style: pw.TextStyle(fontSize: 17, fontWeight: pw.FontWeight.bold, color: navy)),
             if (t.subtitle != null) pw.Text(t.subtitle!, style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
           ]),

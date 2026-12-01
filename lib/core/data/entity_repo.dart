@@ -306,14 +306,15 @@ class EntityRepo {
     return softWait(b.commit());
   }
 
-  Future<void> addPurchase(
+  Future<String> addPurchase(
       {required Doc supplier,
       required Doc material,
       required double qty,
       required double unitPrice,
       required DateTime date,
       double vatRate = 0,
-      String supplierInvoiceNo = ''}) {
+      String supplierInvoiceNo = '',
+      Map<String, dynamic> extra = const {}}) async {
     final ref = col('purchases').doc();
     final net = qty * unitPrice;
     final vat = double.parse((net * vatRate / 100).toStringAsFixed(2));
@@ -334,11 +335,13 @@ class EntityRepo {
           'vat': vat,
           'total': total,
           'supplierInvoiceNo': supplierInvoiceNo,
+          ...extra,
           'date': Timestamp.fromDate(date),
         }, 'purchases'));
     b.update(col('suppliers').doc(supplier.id), {'totalPurchases': FieldValue.increment(total)});
     b.update(col('materials').doc(material.id), {'stockQty': FieldValue.increment(qty)});
-    return softWait(b.commit());
+    await softWait(b.commit());
+    return ref.id;
   }
 
   Future<void> issueMaterial(Doc material, double qty, String note) {

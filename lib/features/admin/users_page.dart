@@ -10,6 +10,7 @@ import '../../core/license/license.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../auth/data/auth_repository.dart';
+import '../platform/platform_admin.dart';
 
 class UsersPage extends ConsumerWidget {
   const UsersPage({super.key});
@@ -119,6 +120,17 @@ class _MemberTile extends ConsumerWidget {
           items: roleMenuItems(),
           onChanged: isMe ? null : (v) => v == null ? null : repo.update('members', m.id, {'role': v.name}),
         ),
+        if (!isMe)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton.icon(
+              onPressed: () => showSheet(context, MemberPermissionsSheet(tenantId: repo.tenantId, uid: m.id, member: m.data)),
+              icon: const Icon(Icons.tune_rounded, size: 18),
+              label: Text((m.data['allowModules'] as List? ?? const []).isEmpty && (m.data['denyModules'] as List? ?? const []).isEmpty
+                  ? 'الصلاحيات التفصيلية'
+                  : 'الصلاحيات التفصيلية (معدّلة)'),
+            ),
+          ),
       ]),
     );
   }

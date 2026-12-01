@@ -269,7 +269,7 @@ class _CubeReportEditorPageState extends ConsumerState<CubeReportEditorPage> {
   @override
   Widget build(BuildContext context) {
     _load();
-    if (!_loaded) return NavyScaffold(title: 'تقرير تكسير', child: const Center(child: CircularProgressIndicator()));
+    if (!_loaded) return const NavyScaffold(title: 'تقرير تكسير', child: Center(child: CircularProgressIndicator()));
     final customers = ref.watch(docsProvider('customers')).valueOrNull ?? const <Doc>[];
     final brand = ref.watch(brandingProvider);
     final r = _doc();

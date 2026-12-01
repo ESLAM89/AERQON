@@ -8,7 +8,7 @@ plugins {
 }
 
 android {
-    namespace = "com.example.aerqon"
+    namespace = "com.aerqon.aerqon"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -19,7 +19,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.aerqon"
+        applicationId = "com.aerqon.aerqon"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -49,4 +49,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Theme.AppCompat for the launch theme (local_auth on Android 8 and below)
+    implementation("androidx.appcompat:appcompat:1.7.0")
 }

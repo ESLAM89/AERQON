@@ -50,7 +50,7 @@ Future<Uint8List> invoicePdf(InvoicePdfData d, {required ByteData regular, requi
           padding: const pw.EdgeInsets.all(8),
           decoration: pw.BoxDecoration(border: pw.Border.all(color: PdfColors.grey400, width: .6), borderRadius: pw.BorderRadius.circular(4)),
           child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Text(title, style: pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
+            pw.Text(title, style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700)),
             pw.Text(name, style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
             if (tax.isNotEmpty) pw.Text('رقم التسجيل الضريبي / الهوية: $tax', style: const pw.TextStyle(fontSize: 9)),
             if (address.isNotEmpty) pw.Text(address, style: const pw.TextStyle(fontSize: 9)),

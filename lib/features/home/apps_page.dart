@@ -123,10 +123,10 @@ class _AppTile extends StatelessWidget {
                     child: Icon(m.icon, color: Colors.white, size: 27),
                   ),
                   if (locked)
-                    PositionedDirectional(
+                    const PositionedDirectional(
                       end: -6,
                       top: -6,
-                      child: CircleAvatar(radius: 10, backgroundColor: AppColors.gold, child: const Icon(Icons.lock_rounded, size: 12, color: Colors.white)),
+                      child: CircleAvatar(radius: 10, backgroundColor: AppColors.gold, child: Icon(Icons.lock_rounded, size: 12, color: Colors.white)),
                     ),
                 ]),
                 const SizedBox(height: 8),

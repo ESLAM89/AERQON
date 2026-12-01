@@ -5,11 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../../core/backup/backup_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/license/license.dart';
+import '../../../core/security/app_lock.dart';
 import '../../../core/tenant/branch_scope.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_widgets.dart';
 import '../../auth/data/auth_repository.dart';
+import '../../platform/platform_admin.dart';
 
 /// Account, company and app settings.
 class MorePage extends ConsumerWidget {
@@ -73,6 +75,11 @@ class MorePage extends ConsumerWidget {
           tile(Icons.cloud_download_rounded, 'نسخة احتياطية', () => exportBackup(tenant.tenantId, tenant.stationName), color: AppColors.success),
         ],
         tile(Icons.cloud_rounded, 'أرشيف المستندات السحابي', () => context.push('/documents'), color: AppColors.info),
+        if (ref.watch(isPlatformAdminProvider).valueOrNull == true)
+          tile(Icons.developer_mode_rounded, 'لوحة المطور', () => context.push('/platform'), color: AppColors.violet, sub: 'تفعيل الباقات والتجربة وصلاحيات كل الشركات'),
+        const SectionTitle('الأمان'),
+        tile(Icons.lock_rounded, 'قفل التطبيق', () => context.push('/security'), color: AppColors.primary,
+            sub: ref.watch(appLockProvider).enabled ? 'مفعّل${ref.watch(appLockProvider).bio ? ' + البصمة / Face ID' : ''}' : 'رمز PIN أو البصمة / Face ID'),
         const SectionTitle('المظهر'),
         Panel(
           child: SegmentedButton<ThemeMode>(

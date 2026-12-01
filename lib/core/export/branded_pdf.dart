@@ -38,7 +38,7 @@ pw.Widget _logo(Branding b, {double height = 60}) {
   if (b.logo != null) return pw.Image(pw.MemoryImage(b.logo!), height: height, fit: pw.BoxFit.contain);
   final title = b.nameEn.isNotEmpty ? b.nameEn : b.name;
   return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, mainAxisSize: pw.MainAxisSize.min, children: [
-    pw.Text(title, textDirection: dirOf(title), style: pw.TextStyle(fontSize: 26, color: _navy)),
+    pw.Text(title, textDirection: dirOf(title), style: const pw.TextStyle(fontSize: 26, color: _navy)),
     if (b.tagline.isNotEmpty) pw.Text(b.tagline, style: pw.TextStyle(fontSize: 8, color: _navy, fontWeight: pw.FontWeight.bold, letterSpacing: .5)),
   ]);
 }

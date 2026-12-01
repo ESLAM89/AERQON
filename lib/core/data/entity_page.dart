@@ -12,7 +12,9 @@ import 'entity_repo.dart';
 
 /// Generic list + add form driven by an [EntityDef].
 class EntityPage extends ConsumerStatefulWidget {
-  const EntityPage(this.def, {super.key, this.onTap, this.extra, this.canAdd = true, this.tab, this.tabs});
+  const EntityPage(this.def, {super.key, this.onTap, this.extra, this.canAdd = true, this.tab, this.tabs, this.onEdit});
+  /// When set, each row gets an edit button (financial records: a reviewed change request).
+  final void Function(Doc)? onEdit;
   final EntityDef def;
   final void Function(Doc)? onTap;
   final Widget? extra;
@@ -148,6 +150,13 @@ class _EntityPageState extends ConsumerState<EntityPage> {
                           ),
                           if (tr != null)
                             Text(tr, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
+                          if (widget.onEdit != null)
+                            IconButton(
+                              tooltip: 'تعديل',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => widget.onEdit!(d),
+                              icon: Icon(Icons.edit_note_rounded, color: AppColors.muted),
+                            ),
                           if (widget.onTap != null) Icon(Icons.chevron_left, color: AppColors.faint),
                         ]),
                       ),

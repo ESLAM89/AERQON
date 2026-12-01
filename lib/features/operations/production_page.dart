@@ -11,6 +11,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../auth/data/auth_repository.dart';
+import '../notifications/notifications.dart';
 import 'operations_repository.dart';
 
 class ProductionPage extends ConsumerStatefulWidget {
@@ -135,7 +136,18 @@ class _PoursTab extends ConsumerWidget {
                           Pill(p.status.labelAr, p.status == PourStatus.finished ? AppColors.success : (p.status == PourStatus.running ? AppColors.blue : AppColors.warning)),
                           if (canWrite)
                             PopupMenuButton<PourStatus>(
-                              onSelected: (s) => ref.read(operationsRepoProvider).setPourStatus(p.id, s),
+                              onSelected: (s) async {
+                                await ref.read(operationsRepoProvider).setPourStatus(p.id, s);
+                                if (s == PourStatus.finished) {
+                                  ref.read(notificationsRepoProvider).notify(
+                                        NotifType.pourFinished,
+                                        'انتهاء صبة ${p.customerName}',
+                                        '${p.site} - تم توريد ${money(p.deliveredQty)} من ${money(p.requiredQty)} م³',
+                                        route: '/execution',
+                                        roles: [...kManagers, 'accountant', 'financeManager', 'execution'],
+                                      );
+                                }
+                              },
                               itemBuilder: (_) => [for (final s in PourStatus.values) PopupMenuItem(value: s, child: Text(s.labelAr))],
                             ),
                         ]),
@@ -302,6 +314,7 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
   Widget build(BuildContext context) {
     final open = (ref.watch(poursProvider).valueOrNull ?? const <Pour>[]).where((p) => p.status != PourStatus.finished).toList();
     if (open.isEmpty) return const Padding(padding: EdgeInsets.all(24), child: Text('سجّل صبة جديدة أولاً (أو أعد فتح صبة منتهية).'));
+    final existing = {for (final t in ref.watch(ticketsProvider).valueOrNull ?? const <Ticket>[]) t.ticketNo.trim().toUpperCase()};
     return SheetForm(
       title: 'بون جديد',
       button: 'حفظ البون',
@@ -324,7 +337,19 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
             validator: (v) => v == null ? 'اختر الصبة' : null,
           ),
         ),
-        appField(_no, 'رقم البون'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: TextFormField(
+            controller: _no,
+            decoration: const InputDecoration(labelText: 'رقم البون'),
+            validator: (v) {
+              final t = (v ?? '').trim();
+              if (t.isEmpty) return 'مطلوب';
+              if (existing.contains(t.toUpperCase())) return 'رقم البون ده مسجل قبل كده';
+              return null;
+            },
+          ),
+        ),
         appField(_driver, 'اسم السائق'),
         appField(_truck, 'رقم العربية (نفس كود المعدة)'),
         appField(_qty, 'الكمية (م³)', number: true),

@@ -75,4 +75,8 @@ const kModuleFeature = <String, String?>{
   'lab': 'qc',
   'intelligence': 'intelligence',
   'branches': 'multiBranch',
+  'approvals': 'finance',
+  'dailySummary': null,
+  'workOrders': null,
+  'stockCount': 'inventory',
 };

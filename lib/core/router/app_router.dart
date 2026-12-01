@@ -17,6 +17,13 @@ import '../../features/hr/hr_pages.dart';
 import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
 import '../../features/home/apps_page.dart';
+import '../../features/platform/platform_admin.dart';
+import '../../features/audit/change_requests.dart';
+import '../../features/notifications/notifications.dart';
+import '../../features/reports/daily_summary_page.dart';
+import '../../features/reports/statements_pages.dart';
+import '../../features/inventory/stock_count.dart';
+import '../../features/operations/work_orders.dart';
 import '../../features/lab/cube_report_pages.dart';
 import '../../features/sales/quotation_pages.dart';
 import '../../features/banking/presentation/banks_pages.dart';
@@ -27,7 +34,9 @@ import '../../features/intelligence/presentation/intelligence_page.dart';
 import '../../features/modules/module_pages.dart';
 import '../../features/reports/finance_report_page.dart';
 import '../../features/license/subscription_page.dart';
+import '../auth/roles.dart';
 import '../config/app_config.dart';
+import '../security/app_lock.dart';
 import '../license/license.dart';
 import '../../features/operations/production_page.dart';
 
@@ -71,6 +80,10 @@ const _moduleOf = {
   'branches': 'branches',
   'company': 'company',
   'documents': 'documents',
+  'approvals': 'approvals',
+  'daily-summary': 'dailySummary',
+  'work-orders': 'workOrders',
+  'stock-count': 'stockCount',
 };
 
 /// Keeps the branded splash on screen for a minimum time.
@@ -82,9 +95,13 @@ class _RouterRefresh extends ChangeNotifier {
     ref.listen(splashDoneProvider, (_, __) => notifyListeners());
     ref.listen(authStateProvider, (_, __) => notifyListeners());
     ref.listen(membershipsProvider, (_, __) => notifyListeners());
-    ref.listen(selectedTenantProvider, (_, __) => notifyListeners());
+    ref.listen(selectedTenantProvider, (_, t) {
+      AccessOverrides.apply(t?.allowModules ?? const {}, t?.denyModules ?? const {});
+      notifyListeners();
+    });
     ref.listen(activeRoleProvider, (_, __) => notifyListeners());
     ref.listen(licenseProvider, (_, __) => notifyListeners());
+    ref.listen(isPlatformAdminProvider, (_, __) => notifyListeners());
   }
 }
 
@@ -106,6 +123,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.valueOrNull == null) {
         return (loc == Routes.login || loc == Routes.forgot || loc == Routes.signup) ? null : Routes.login;
       }
+      // the platform developer manages every company without being a member of it
+      if (loc.startsWith('/platform') && ref.read(isPlatformAdminProvider).valueOrNull == true) return null;
       final memberships = ref.read(membershipsProvider);
       if (memberships.isLoading) return Routes.splash;
       if (memberships.hasError || (memberships.valueOrNull ?? []).isEmpty) {
@@ -137,6 +156,18 @@ final routerProvider = Provider<GoRouter>((ref) {
       r(Routes.dashboard, () => const DashboardPage()),
       r('/more', () => const MorePage()),
       r('/apps', () => const AppsPage()),
+      r('/security', () => const AppLockSettingsPage()),
+      r('/platform', () => const PlatformPage()),
+      rp('/platform/:id', (id) => PlatformStationPage(id)),
+      r('/notifications', () => const NotificationsPage()),
+      r('/approvals', () => const ApprovalsPage()),
+      r('/daily-summary', () => const DailySummaryPage()),
+      r('/work-orders', () => const WorkOrdersPage()),
+      r('/work-orders/new', () => const WorkOrderPage()),
+      rp('/work-orders/:id', (id) => WorkOrderPage(id: id)),
+      r('/stock-count', () => const StockCountsPage()),
+      r('/stock-count/new', () => const StockCountPage()),
+      rp('/stock-count/:id', (id) => StockCountPage(id: id)),
       r('/banks', () => const BanksPage()),
       rp('/banks/:id', (id) => BankAccountPage(id)),
       GoRoute(path: '/banks/:id/reconcile', builder: (_, s) => ReconcilePage(s.pathParameters['id']!)),
@@ -175,6 +206,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/mixes', () => const MixesPage()),
       r('/pumps', () => const PumpsPage()),
       r('/reports', () => const FinanceReportPage()),
+      r('/reports/customers', () => const CustomerBalancesPage()),
+      r('/reports/monthly', () => const MonthlyStatementPage()),
       r('/intelligence', () => const IntelligencePage()),
       r('/recommendations', () => const RecommendationsPage()),
     ],

@@ -1,13 +1,14 @@
+// ignore_for_file: avoid_print
 // Run from the project root: dart run test_dart/erp_tests.dart
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import '../lib/core/export/branded_pdf.dart';
-import '../lib/core/export/export_table.dart';
-import '../lib/features/lab/domain/cube.dart';
-import '../lib/features/banking/domain/reconcile.dart';
-import '../lib/features/einvoice/domain/tax.dart';
+import 'package:aerqon/core/export/branded_pdf.dart';
+import 'package:aerqon/core/export/export_table.dart';
+import 'package:aerqon/features/lab/domain/cube.dart';
+import 'package:aerqon/features/banking/domain/reconcile.dart';
+import 'package:aerqon/features/einvoice/domain/tax.dart';
 
 int fails = 0;
 void check(String name, bool ok) {

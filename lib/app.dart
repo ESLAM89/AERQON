@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/router/app_router.dart';
+import 'core/security/app_lock.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 
@@ -32,7 +33,7 @@ class AerqonApp extends ConsumerWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       // Re-key the tree when the brightness changes so every widget re-reads the colour tokens.
-      builder: (context, child) => KeyedSubtree(key: ValueKey(dark), child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => AppLockGate(child: KeyedSubtree(key: ValueKey(dark), child: child ?? const SizedBox.shrink())),
     );
   }
 }

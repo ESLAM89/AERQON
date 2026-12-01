@@ -65,7 +65,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
             Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
             if (expired)
               Padding(
-                padding: EdgeInsets.only(top: 6),
+                padding: const EdgeInsets.only(top: 6),
                 child: Text('بياناتك محفوظة بالكامل وتعود فوراً عند التفعيل.', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
               ),
             if (lic.paidUntil != null)

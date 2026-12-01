@@ -32,6 +32,7 @@ const kCategories = <ModuleCategory>[
   ]),
   ModuleCategory('production', 'الإنتاج والجودة', Icons.factory_rounded, AppColors.accent, [
     AppModule('الإنتاج والصبات', Icons.precision_manufacturing_rounded, '/execution', 'execution', keywords: 'بون رحلات'),
+    AppModule('أوامر التشغيل', Icons.engineering_rounded, '/work-orders', 'workOrders', keywords: 'أمر تشغيل عمال موافقة'),
     AppModule('حجوزات المضخات', Icons.water_rounded, '/pumps', 'pumps'),
     AppModule('فحوصات المكعبات', Icons.science_rounded, '/lab', 'lab', keywords: 'معمل'),
     AppModule('تقارير التكسير', Icons.assignment_turned_in_rounded, '/lab/reports', 'lab', keywords: 'مكعبات ختم المعمل تقرير'),
@@ -40,12 +41,15 @@ const kCategories = <ModuleCategory>[
   ModuleCategory('supply', 'المشتريات والمخازن', Icons.warehouse_rounded, AppColors.teal, [
     AppModule('الموردون', Icons.store_rounded, '/suppliers', 'suppliers', keywords: 'مشتريات سداد'),
     AppModule('المخازن والخامات', Icons.inventory_2_rounded, '/warehouse', 'warehouse', keywords: 'صرف مواد'),
+    AppModule('جرد المخازن', Icons.inventory_rounded, '/stock-count', 'stockCount', keywords: 'جرد اعتماد فروق'),
   ]),
   ModuleCategory('finance', 'المالية والبنوك', Icons.account_balance_rounded, AppColors.success, [
     AppModule('الخزينة', Icons.account_balance_wallet_rounded, '/treasury', 'treasury', keywords: 'نقدية'),
     AppModule('البنوك والحسابات', Icons.account_balance_rounded, '/banks', 'banks', keywords: 'ايداع تحويل تسوية كشف'),
     AppModule('المصروفات', Icons.payments_rounded, '/expenses', 'expenses'),
     AppModule('الشيكات', Icons.money_rounded, '/cheques', 'cheques'),
+    AppModule('مراجعة واعتماد التعديلات', Icons.fact_check_rounded, '/approvals', 'approvals', keywords: 'تعديل حركة محاسب قانوني مدير مالي'),
+    AppModule('ملخص حسابات اليوم', Icons.summarize_rounded, '/daily-summary', 'dailySummary', keywords: 'يومي تقرير'),
   ]),
   ModuleCategory('tax', 'الضرائب والفاتورة الإلكترونية', Icons.gavel_rounded, AppColors.pink, [
     AppModule('الفواتير الإلكترونية', Icons.qr_code_2_rounded, '/invoices?eta=1', 'invoices', keywords: 'ETA منظومة'),
@@ -64,6 +68,8 @@ const kCategories = <ModuleCategory>[
   ]),
   ModuleCategory('analytics', 'التقارير والتحليل', Icons.insights_rounded, AppColors.info, [
     AppModule('التقارير المالية', Icons.bar_chart_rounded, '/reports', 'reports'),
+    AppModule('كشوف حسابات العملاء', Icons.people_alt_rounded, '/reports/customers', 'reports', keywords: 'أرصدة مديونية'),
+    AppModule('الكشف المالي الشهري', Icons.calendar_month_rounded, '/reports/monthly', 'reports', keywords: 'خزينة بنوك مقبوضات مدفوعات'),
     AppModule('التحليل واتخاذ القرار', Icons.insights_rounded, '/intelligence', 'intelligence'),
     AppModule('التوصيات والاعتماد', Icons.lightbulb_rounded, '/recommendations', 'intelligence'),
     AppModule('أرشيف المستندات', Icons.cloud_rounded, '/documents', 'documents', keywords: 'سحابة ملفات تصدير'),
