@@ -18,6 +18,11 @@ subprojects {
 subprojects {
     project.evaluationDependsOn(":app")
 }
+// Android lint crashes on some plugins (image_picker, google_sign_in) with newer JDKs
+// ("List.removeLast" NoSuchMethodError). The release lint check is not needed to build the app.
+subprojects {
+    tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false }
+}
 
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
