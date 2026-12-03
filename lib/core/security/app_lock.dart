@@ -186,14 +186,29 @@ class PinPad extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget key(String label, {VoidCallback? onTap, Widget? child}) => SizedBox(
-          width: 76,
-          height: 64,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(40),
-            onTap: onTap,
-            child: Center(child: child ?? Text(label, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: AppColors.ink))),
+    // keys scale with the screen: big round buttons on phones, capped on tablets
+    final d = ((MediaQuery.sizeOf(context).width - 48) / 3 - 22).clamp(64.0, 92.0);
+    final gap = d * 0.14;
+    Widget key(String label, {VoidCallback? onTap, Widget? child}) => Padding(
+          padding: EdgeInsets.symmetric(horizontal: gap, vertical: gap * 0.7),
+          child: SizedBox(
+            width: d,
+            height: d,
+            child: Material(
+              color: child == null && label.isNotEmpty ? AppColors.ink.withValues(alpha: 0.07) : Colors.transparent,
+              shape: const CircleBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                child: Center(
+                    child: child ?? Text(label, style: TextStyle(fontSize: d * 0.42, fontWeight: FontWeight.w700, color: AppColors.ink))),
+              ),
+            ),
           ),
+        );
+    Widget blank([Widget? c]) => Padding(
+          padding: EdgeInsets.symmetric(horizontal: gap, vertical: gap * 0.7),
+          child: SizedBox(width: d, height: d, child: c),
         );
     void tap(String d) {
       if (value.length < length) {
@@ -208,19 +223,19 @@ class PinPad extends StatelessWidget {
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
           for (var i = 0; i < length; i++)
             Container(
-              margin: const EdgeInsets.symmetric(horizontal: 7),
-              width: 14,
-              height: 14,
+              margin: const EdgeInsets.symmetric(horizontal: 9),
+              width: 18,
+              height: 18,
               decoration: BoxDecoration(shape: BoxShape.circle, color: i < value.length ? AppColors.blue : AppColors.border),
             ),
         ]),
-        const SizedBox(height: 18),
+        const SizedBox(height: 28),
         for (final row in const [['1', '2', '3'], ['4', '5', '6'], ['7', '8', '9']])
           Row(mainAxisSize: MainAxisSize.min, children: [for (final d in row) key(d, onTap: () => tap(d))]),
         Row(mainAxisSize: MainAxisSize.min, children: [
-          extra != null ? SizedBox(width: 76, height: 64, child: extra) : const SizedBox(width: 76),
+          blank(extra),
           key('0', onTap: () => tap('0')),
-          key('', onTap: value.isEmpty ? null : () => onChanged(value.substring(0, value.length - 1)), child: Icon(Icons.backspace_outlined, color: AppColors.muted)),
+          key('', onTap: value.isEmpty ? null : () => onChanged(value.substring(0, value.length - 1)), child: Icon(Icons.backspace_outlined, size: d * 0.36, color: AppColors.muted)),
         ]),
       ]),
     );
