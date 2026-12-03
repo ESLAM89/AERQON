@@ -11,13 +11,18 @@ import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
 import '../auth/data/auth_repository.dart';
+import '../finance/finance_pages.dart' show PurchaseSheet;
 
 class WarehousePage extends StatelessWidget {
   const WarehousePage({super.key});
   @override
   Widget build(BuildContext context) => EntityPage(
         materialDef,
-        extra: POutlinedButton(onPressed: () => showSheet(context, const _IssueSheet()), child: const Text('صرف خامة من المخزن')),
+        extra: Row(children: [
+          Expanded(child: PFilledButton(onPressed: () => showSheet(context, const PurchaseSheet()), child: const Text('توريد (بون + صورة)'))),
+          const SizedBox(width: 10),
+          Expanded(child: POutlinedButton(onPressed: () => showSheet(context, const _IssueSheet()), child: const Text('صرف يدوي'))),
+        ]),
       );
 }
 

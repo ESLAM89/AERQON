@@ -240,6 +240,11 @@ service cloud.firestore {
       allow create: if prodWrite(t) && request.resource.data.qty is number && request.resource.data.qty > 0;
       allow update: if (prodWrite(t)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+        // correcting a ticket (driver, truck, quantity, pour method) with its edit history
+        || (prodWrite(t) && request.resource.data.qty is number && request.resource.data.qty > 0
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['driverName', 'truckNo', 'qty', 'method', 'totalDelivered', 'editHistory'])
+          && (!('invoiceId' in resource.data) || request.resource.data.qty == resource.data.qty))
         // invoicing links a ticket to its sales invoice
         || (licensed(t) && fin(t) && feat(t, 'einvoice')
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invoiceId']));
@@ -251,6 +256,20 @@ service cloud.firestore {
       allow read: if roleIn(t, ['execution', 'operations']);
       allow update: if prodWrite(t)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalSales']);
+    }
+
+    // Production uses raw materials: a ticket lowers the stock of the mix's materials and logs the issue.
+    match /stations/{t}/materials/{id} {
+      allow update: if prodWrite(t) && feat(t, 'inventory')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockQty']);
+    }
+    match /stations/{t}/materialIssues/{id} {
+      allow create: if prodWrite(t) && feat(t, 'inventory')
+        && request.resource.data.source == 'production' && request.resource.data.createdBy == request.auth.uid;
+    }
+    // execution picks the mix on a pour
+    match /stations/{t}/mixDesigns/{id} {
+      allow read: if prodRead(t) && feat(t, 'qc');
     }
 
     // In-app notifications: any member reads them and may only add himself to readBy.

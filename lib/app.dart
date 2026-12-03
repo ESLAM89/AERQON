@@ -8,6 +8,7 @@ import 'core/router/app_router.dart';
 import 'core/security/app_lock.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
+import 'core/widgets/edge_swipe_back.dart';
 import 'features/auth/data/auth_repository.dart';
 
 class AerqonApp extends ConsumerWidget {
@@ -41,7 +42,10 @@ class AerqonApp extends ConsumerWidget {
       ],
       // Re-key the tree when the brightness changes so every widget re-reads the colour tokens.
       builder: (context, child) => AppLockGate(
-        child: KeyedSubtree(key: ValueKey('$dark|${access?.signature}'), child: child ?? const SizedBox.shrink()),
+        child: KeyedSubtree(
+          key: ValueKey('$dark|${access?.signature}'),
+          child: EdgeSwipeBack(router: router, child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
   }

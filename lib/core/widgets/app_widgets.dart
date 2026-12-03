@@ -405,10 +405,17 @@ class _DateFieldState extends State<DateField> {
 Future<T?> showSheet<T>(BuildContext context, Widget child) => showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 640),
-      builder: (_) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(context).viewInsets.bottom + 16),
-        child: SingleChildScrollView(child: child),
+      // the sheet's own context: it rebuilds when the keyboard opens, so the form lifts above it and
+      // every field stays reachable by scrolling
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+          child: child,
+        ),
       ),
     );
 

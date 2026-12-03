@@ -273,7 +273,7 @@ class SupplierDetailPage extends ConsumerWidget {
       bottom: Row(children: [
         Expanded(
             child: PFilledButton(
-                onPressed: () => showSheet(context, _PurchaseSheet(supplier: s)), child: const Text('+ توريد'))),
+                onPressed: () => showSheet(context, PurchaseSheet(supplier: s)), child: const Text('+ توريد'))),
         const SizedBox(width: 10),
         Expanded(
             child: POutlinedButton(
@@ -295,14 +295,16 @@ class SupplierDetailPage extends ConsumerWidget {
   }
 }
 
-class _PurchaseSheet extends ConsumerStatefulWidget {
-  const _PurchaseSheet({required this.supplier});
-  final Doc supplier;
+/// Supply (purchase) receipt: weighbridge weights, delivery-ticket photo, adds to the stock balance.
+/// Opened from a supplier's page (supplier fixed) or from the warehouse (supplier chosen here).
+class PurchaseSheet extends ConsumerStatefulWidget {
+  const PurchaseSheet({super.key, this.supplier});
+  final Doc? supplier;
   @override
-  ConsumerState<_PurchaseSheet> createState() => _PurchaseSheetState();
+  ConsumerState<PurchaseSheet> createState() => PurchaseSheetState();
 }
 
-class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
+class PurchaseSheetState extends ConsumerState<PurchaseSheet> {
   final _qty = TextEditingController();
   final _price = TextEditingController();
   final _invNo = TextEditingController();
@@ -312,6 +314,7 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
   final _gross = TextEditingController();
   final _notes = TextEditingController();
   String? _mat;
+  String? _sup;
   double _vat = 14;
   bool _scale = true; // weighed on the weighbridge
   DateTime _date = DateTime.now();
@@ -335,11 +338,12 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
     if (unit == 'كجم') _qty.text = _netKg.toStringAsFixed(0);
   }
 
-  Future<void> _save(List<Doc> mats) async {
+  Future<void> _save(List<Doc> mats, List<Doc> sups) async {
     if (_scale && _netKg <= 0) throw 'الوزن المحمّل لازم يكون أكبر من الوزن الفارغ';
+    final supplier = widget.supplier ?? sups.firstWhere((x) => x.id == _sup);
     final repo = ref.read(entityRepoProvider);
     final id = await repo.addPurchase(
-      supplier: widget.supplier,
+      supplier: supplier,
       material: mats.firstWhere((m) => m.id == _mat),
       qty: parseNum(_qty.text)!,
       unitPrice: parseNum(_price.text)!,
@@ -361,6 +365,7 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
   @override
   Widget build(BuildContext context) {
     final mats = ref.watch(docsProvider('materials')).valueOrNull ?? const <Doc>[];
+    final sups = widget.supplier == null ? (ref.watch(docsProvider('suppliers')).valueOrNull ?? const <Doc>[]) : const <Doc>[];
     final mat = mats.where((m) => m.id == _mat).firstOrNull;
     final net = (parseNum(_qty.text) ?? 0) * (parseNum(_price.text) ?? 0);
     final total = net * (1 + _vat / 100);
@@ -374,9 +379,21 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
           ),
         );
     return SheetForm(
-      title: 'توريد من ${widget.supplier.s('name')}',
-      onSave: () => _save(mats),
+      title: widget.supplier == null ? 'توريد خامة للمخزن' : 'توريد من ${widget.supplier!.s('name')}',
+      onSave: () => _save(mats, sups),
       children: [
+        if (widget.supplier == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: DropdownButtonFormField<String>(
+              initialValue: _sup,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'المورد'),
+              items: [for (final x in sups) DropdownMenuItem(value: x.id, child: Text(x.s('name')))],
+              onChanged: (v) => setState(() => _sup = v),
+              validator: (v) => v == null ? 'اختر المورد (أضفه من شاشة الموردين أولاً)' : null,
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: DropdownButtonFormField<String>(

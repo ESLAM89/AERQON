@@ -202,11 +202,17 @@ class _TicketsTab extends ConsumerWidget {
                           Text('${t.strength.toStringAsFixed(0)} كجم/سم² - أسمنت ${t.cementContent.toStringAsFixed(0)} - ${methodAr(t.method)} - ${t.materialType}'),
                           Text('الكمية ${money(t.qty)} | السابقة ${money(t.prevQty)} | المسلّم كله ${money(t.totalDelivered)} م³'),
                           Text('السائق: ${t.driverName} - عربية ${t.truckNo}'),
-                          if (canWrite && onTrip)
-                            Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: TextButton(onPressed: () => ref.read(operationsRepoProvider).markDelivered(t.id), child: const Text('تم التسليم')),
-                            ),
+                          if (t.edits > 0) Text('معدّل ${t.edits} مرة', style: const TextStyle(fontSize: 11, color: AppColors.warning)),
+                          if (canWrite)
+                            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                              TextButton.icon(
+                                onPressed: () => showSheet(context, TicketEditSheet(t)),
+                                icon: const Icon(Icons.edit_outlined, size: 18),
+                                label: const Text('تعديل'),
+                              ),
+                              if (onTrip)
+                                TextButton(onPressed: () => ref.read(operationsRepoProvider).markDelivered(t.id), child: const Text('تم التسليم')),
+                            ]),
                         ]),
                       ),
                     );
@@ -231,6 +237,7 @@ class _PourFormState extends ConsumerState<_PourForm> {
   final _material = TextEditingController(text: 'خرسانة جاهزة');
   String _method = 'pump';
   String? _customerId;
+  String? _mixId;
 
   @override
   void dispose() {
@@ -243,6 +250,12 @@ class _PourFormState extends ConsumerState<_PourForm> {
   @override
   Widget build(BuildContext context) {
     final customers = ref.watch(docsProvider('customers')).valueOrNull ?? const <Doc>[];
+    final mixes = ref.watch(docsProvider('mixDesigns')).valueOrNull ?? const <Doc>[];
+    List<MixPart> partsOf(Doc m) => [
+          for (final i in [1, 2, 3, 4])
+            if (m.s('m$i').isNotEmpty && m.n('q$i') > 0) MixPart(m.s('m$i'), m.s('m${i}Name'), m.n('q$i')),
+        ];
+    final mix = mixes.where((m) => m.id == _mixId).firstOrNull;
     return SheetForm(
       title: 'صبة جديدة',
       onSave: () {
@@ -257,6 +270,8 @@ class _PourFormState extends ConsumerState<_PourForm> {
               pricePerM3: parseNum(_price.text)!,
               method: _method,
               materialType: _material.text.trim(),
+              mixName: mix?.s('name') ?? '',
+              mix: mix == null ? const [] : partsOf(mix),
             );
       },
       children: [
@@ -280,9 +295,26 @@ class _PourFormState extends ConsumerState<_PourForm> {
         DropdownButtonFormField<String>(
           initialValue: _method,
           decoration: const InputDecoration(labelText: 'طريقة الصب'),
-          items: const [DropdownMenuItem(value: 'pump', child: Text('مضخة')), DropdownMenuItem(value: 'chute', child: Text('مزراب'))],
+          items: [for (final e in kPourMethods.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
           onChanged: (v) => setState(() => _method = v ?? _method),
         ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String?>(
+          initialValue: _mixId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'الخلطة (لخصم الخامات من المخزن تلقائياً)'),
+          items: [
+            const DropdownMenuItem<String?>(value: null, child: Text('بدون خصم من المخزن')),
+            for (final m in mixes) DropdownMenuItem<String?>(value: m.id, child: Text(m.s('name'))),
+          ],
+          onChanged: (v) => setState(() => _mixId = v),
+        ),
+        if (mix != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('لكل م³: ${partsOf(mix).map((p) => '${p.materialName} ${money(p.perM3)}').join(' • ')}',
+                style: TextStyle(fontSize: 12, color: AppColors.muted)),
+          ),
         const SizedBox(height: 12),
       ],
     );
@@ -301,6 +333,7 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
   final _truck = TextEditingController();
   final _qty = TextEditingController();
   String? _pourId;
+  String? _method;
 
   @override
   void dispose() {
@@ -324,6 +357,7 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
             driverName: _driver.text.trim(),
             truckNo: _truck.text.trim(),
             qty: parseNum(_qty.text)!,
+            method: _method,
           ),
       children: [
         Padding(
@@ -333,7 +367,10 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'الصبة'),
             items: [for (final p in open) DropdownMenuItem(value: p.id, child: Text('${p.customerName} - ${p.site}', overflow: TextOverflow.ellipsis))],
-            onChanged: (v) => setState(() => _pourId = v),
+            onChanged: (v) => setState(() {
+              _pourId = v;
+              _method = open.where((p) => p.id == v).firstOrNull?.method;
+            }),
             validator: (v) => v == null ? 'اختر الصبة' : null,
           ),
         ),
@@ -353,6 +390,85 @@ class _TicketFormState extends ConsumerState<_TicketForm> {
         appField(_driver, 'اسم السائق'),
         appField(_truck, 'رقم العربية (نفس كود المعدة)'),
         appField(_qty, 'الكمية (م³)', number: true),
+        DropdownButtonFormField<String>(
+          key: ValueKey(_pourId),
+          initialValue: _method,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'طريقة الصب'),
+          items: [for (final e in kPourMethods.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          onChanged: (v) => _method = v,
+          validator: (v) => v == null ? 'اختر طريقة الصب' : null,
+        ),
+        if (open.where((p) => p.id == _pourId).firstOrNull?.mix.isNotEmpty ?? false)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('الخامات هتتخصم من المخزن تلقائياً حسب خلطة الصبة',
+                style: TextStyle(fontSize: 12, color: AppColors.muted)),
+          ),
+        const SizedBox(height: 12),
+      ],
+    );
+  }
+}
+
+/// Correct a ticket: driver, truck, quantity, pour method (with a mandatory reason, kept in its history).
+class TicketEditSheet extends ConsumerStatefulWidget {
+  const TicketEditSheet(this.ticket, {super.key});
+  final Ticket ticket;
+  @override
+  ConsumerState<TicketEditSheet> createState() => _TicketEditSheetState();
+}
+
+class _TicketEditSheetState extends ConsumerState<TicketEditSheet> {
+  late final _driver = TextEditingController(text: widget.ticket.driverName);
+  late final _truck = TextEditingController(text: widget.ticket.truckNo);
+  late final _qty = TextEditingController(text: '${widget.ticket.qty}');
+  final _reason = TextEditingController();
+  late String _method = kPourMethods.containsKey(widget.ticket.method) ? widget.ticket.method : 'pump';
+
+  @override
+  void dispose() {
+    for (final c in [_driver, _truck, _qty, _reason]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.ticket;
+    final user = ref.watch(authStateProvider).valueOrNull;
+    return SheetForm(
+      title: 'تعديل بون ${t.ticketNo}',
+      button: 'حفظ التعديل',
+      onSave: () => ref.read(operationsRepoProvider).editTicket(
+            t,
+            driverName: _driver.text.trim(),
+            truckNo: _truck.text.trim(),
+            qty: parseNum(_qty.text)!,
+            method: _method,
+            reason: _reason.text.trim(),
+            byName: (user?.displayName ?? '').trim().isNotEmpty ? user!.displayName!.trim() : (user?.email ?? ''),
+          ),
+      children: [
+        Text(
+            t.invoiceId.isNotEmpty
+                ? 'البون عليه فاتورة: الكمية مش هتتعدل.'
+                : 'لو غيّرت الكمية: إجمالي الصبة ومبيعات العميل والخامات المصروفة بيتعدلوا تلقائياً.',
+            style: TextStyle(fontSize: 12, color: AppColors.muted)),
+        const SizedBox(height: 12),
+        appField(_driver, 'اسم السائق'),
+        appField(_truck, 'رقم العربية'),
+        appField(_qty, 'الكمية (م³)', number: true),
+        DropdownButtonFormField<String>(
+          initialValue: _method,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'طريقة الصب'),
+          items: [for (final e in kPourMethods.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+          onChanged: (v) => setState(() => _method = v ?? _method),
+        ),
+        const SizedBox(height: 12),
+        appField(_reason, 'سبب التعديل (إلزامي)', lines: 2),
       ],
     );
   }
