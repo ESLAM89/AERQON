@@ -9,7 +9,7 @@ class AppConfig {
   static const trialMaxTickets = 50;
   static const currency = 'ج.م';
   /// Shown at the bottom of the settings screen: confirms which build is running on the device.
-  static const build = '2026.12.03 (أيقونة + تعديل البون + استهلاك الإنتاج)';
+  static const build = '2026.12.04 (حسابات عامة + باتشات المحطة + سجل التعديلات)';
 }
 
 /// A paid add-on. `slug` is stored in stations/{id}.features[].

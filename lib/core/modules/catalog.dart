@@ -31,6 +31,7 @@ const kCategories = <ModuleCategory>[
     AppModule('فواتير المبيعات', Icons.receipt_long_rounded, '/invoices', 'invoices', keywords: 'فاتورة ضريبية الكترونية ETA'),
   ]),
   ModuleCategory('production', 'الإنتاج والجودة', Icons.factory_rounded, AppColors.accent, [
+    AppModule('تقارير محطة الخلط (الباتشات)', Icons.precision_manufacturing_rounded, '/batching', 'batching', keywords: 'باتش برنامج المحطة ملف رفع تلقائي فلاشة'),
     AppModule('الإنتاج والصبات', Icons.precision_manufacturing_rounded, '/execution', 'execution', keywords: 'بون رحلات'),
     AppModule('أوامر التشغيل', Icons.engineering_rounded, '/work-orders', 'workOrders', keywords: 'أمر تشغيل عمال موافقة'),
     AppModule('حجوزات المضخات', Icons.water_rounded, '/pumps', 'pumps'),

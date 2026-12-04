@@ -216,7 +216,7 @@ Future<Uint8List> toPdf(ExportTable t, {required ByteData regular, required Byte
 }
 
 /// First sheet of an .xlsx file as rows of text (dates as yyyy-MM-dd), for statement import.
-List<List<String>> excelRows(List<int> bytes) {
+List<List<String>> excelRows(List<int> bytes, {bool withTime = false}) {
   final book = xl.Excel.decodeBytes(bytes);
   if (book.tables.isEmpty) return const [];
   final sheet = book.tables.values.first;
@@ -228,10 +228,15 @@ List<List<String>> excelRows(List<int> bytes) {
       xl.IntCellValue() => '${v.value}',
       xl.DoubleCellValue() => '${v.value}',
       xl.DateCellValue() => _ymd(DateTime(v.year, v.month, v.day), '-'),
-      xl.DateTimeCellValue() => _ymd(DateTime(v.year, v.month, v.day), '-'),
+      xl.DateTimeCellValue() => withTime
+          ? '${_ymd(DateTime(v.year, v.month, v.day), '-')} ${_hms(v.hour, v.minute, v.second)}'
+          : _ymd(DateTime(v.year, v.month, v.day), '-'),
+      xl.TimeCellValue() => _hms(v.hour, v.minute, v.second),
       _ => v.toString(),
     };
   }
 
   return [for (final r in sheet.rows) [for (final c in r) text(c)]];
 }
+
+String _hms(int h, int m, int s) => '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';

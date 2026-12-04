@@ -9,6 +9,7 @@ import 'package:aerqon/core/export/export_table.dart';
 import 'package:aerqon/features/lab/domain/cube.dart';
 import 'package:aerqon/features/costing/domain/costing.dart';
 import 'package:aerqon/features/accounting/domain/ledger.dart';
+import 'package:aerqon/features/batching/domain/batch_report.dart';
 import 'package:aerqon/features/banking/domain/reconcile.dart';
 import 'package:aerqon/features/einvoice/domain/tax.dart';
 
@@ -265,6 +266,32 @@ Future<void> main() async {
     check('retained earnings = net profit', near(bs.retained, 2500));
     final nov = ledgerOf(j, '1400', from: DateTime(2026, 12, 1));
     check('ledger opening carries earlier movements', near(nov.opening, 1000) && near(nov.closing, 600));
+  }
+
+  // ---- batching plant report import
+  {
+    final en = parseBatchReport([
+      ['PLANT 1 - Production report'],
+      ['Batch No', 'Date', 'Time', 'Ticket', 'Customer', 'Recipe', 'Volume m3', 'Truck', 'Cement kg', 'Sand kg', 'Water L'],
+      ['101', '03/12/2026', '07:15:20', 'T-55', 'Ahmed', 'C30', '8', 'ABC 123', '2800', '5600', '1400'],
+      ['102', '03/12/2026', '07:42:05', 'T-56', 'Ahmed', 'C30', '7.5', 'ABC 124', '2625', '5250', ''],
+      ['', '', '', '', '', '', '', '', '', '', ''],
+      ['Total', '', '', '', '', '', '15.5', '', '5425', '10850', '1400'],
+    ]);
+    check('batch report: rows read, total line skipped', en.rows.length == 2 && en.skipped == 1);
+    check('batch report: real loading time', en.rows.first.time == DateTime(2026, 12, 3, 7, 15, 20));
+    check('batch report: fields', en.rows[1].batchNo == '102' && en.rows[1].ticketNo == 'T-56' && en.rows[1].recipe == 'C30' && near(en.rows[1].qty, 7.5) && en.rows[1].truck == 'ABC 124');
+    check('batch report: materials detected', near(en.rows.first.materials['Cement kg'] ?? 0, 2800) && !en.rows[1].materials.containsKey('Water L'));
+    check('batch report: stable key', en.rows.first.key == parseBatchReport([
+      ['Batch No', 'Date', 'Time', 'Ticket', 'Recipe', 'Volume m3'],
+      ['101', '2026-12-03', '07:15:20', 'T-55', 'C30', '8'],
+    ]).rows.first.key);
+    final ar = parseBatchReport([
+      ['رقم الباتش', 'وقت التحميل', 'العميل', 'الخلطة', 'الكمية م3', 'السائق', 'أسمنت', 'رمل'],
+      ['5', '2026-12-03 9:05 PM', 'شركة النيل', 'C25', '٦', 'محمود', '2100', '4200'],
+    ]);
+    check('batch report (Arabic): datetime + Arabic digits', ar.rows.length == 1 && ar.rows.first.time == DateTime(2026, 12, 3, 21, 5) && near(ar.rows.first.qty, 6) && ar.rows.first.driver == 'محمود');
+    check('batch report (Arabic): customer and materials', ar.rows.first.customer == 'شركة النيل' && ar.rows.first.materials.length == 2);
   }
 
   if (fails > 0) exit(1);
