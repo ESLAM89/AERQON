@@ -477,6 +477,38 @@ class TreasuryPage extends ConsumerStatefulWidget {
 
 class _TreasuryPageState extends ConsumerState<TreasuryPage> {
   DateTime _day = DateTime.now();
+  int _period = 0; // 0 day, 1 week (Saturday to Friday), 2 month
+
+  /// First day and the day after the last day of the selected period.
+  (DateTime, DateTime) get _range {
+    final d = DateTime(_day.year, _day.month, _day.day);
+    switch (_period) {
+      case 1:
+        final start = d.subtract(Duration(days: (d.weekday - DateTime.saturday) % 7));
+        return (start, start.add(const Duration(days: 7)));
+      case 2:
+        return (DateTime(d.year, d.month), DateTime(d.year, d.month + 1));
+      default:
+        return (d, d.add(const Duration(days: 1)));
+    }
+  }
+
+  String get _periodLabel {
+    final (a, b) = _range;
+    return switch (_period) {
+      1 => 'من ${dateStr(a)} إلى ${dateStr(b.subtract(const Duration(days: 1)))}',
+      2 => 'شهر ${a.month}/${a.year}',
+      _ => dateStr(a),
+    };
+  }
+
+  void _shift(int dir) => setState(() {
+        _day = switch (_period) {
+          1 => _day.add(Duration(days: 7 * dir)),
+          2 => DateTime(_day.year, _day.month + dir, 1),
+          _ => _day.add(Duration(days: dir)),
+        };
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -493,14 +525,19 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
       after[e.id] = run;
       run += e.s('type') == 'in' ? -e.n('amount') : e.n('amount');
     }
-    final today = all.where((e) => dayKey(e.d('date') ?? DateTime(2000)) == dayKey(_day)).toList();
+    final (from, to) = _range;
+    final today = all.where((e) {
+      final d = e.d('date') ?? DateTime(2000);
+      return !d.isBefore(from) && d.isBefore(to);
+    }).toList();
+    final word = const ['اليوم', 'الأسبوع', 'الشهر'][_period];
     final inn = today.where((e) => e.s('type') == 'in').fold<double>(0, (a, e) => a + e.n('amount'));
     final out = today.where((e) => e.s('type') == 'out').fold<double>(0, (a, e) => a + e.n('amount'));
     final company = ref.watch(companyProvider)?.s('legalName') ?? '';
     // fallback for entries made before the creator's name was stored on them
     final names = {for (final m in ref.watch(docsProvider('members')).valueOrNull ?? const <Doc>[]) m.id: m.s('name').isNotEmpty ? m.s('name') : m.s('email')};
     ExportTable table() => ExportTable(
-          title: 'حركة الخزينة ${dateStr(_day)}',
+          title: 'حركة الخزينة - $_periodLabel',
           company: company,
           subtitle: branch == null ? 'كل الفروع' : 'فرع ${branch.name}',
           columns: const [
@@ -528,24 +565,32 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
           ]),
         ),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          IconButton(onPressed: () => setState(() => _day = _day.subtract(const Duration(days: 1))), icon: const Icon(Icons.chevron_right)),
+          IconButton(onPressed: () => _shift(-1), icon: const Icon(Icons.chevron_right)),
           TextButton(
             onPressed: () async {
               final p = await showDatePicker(context: context, initialDate: _day, firstDate: DateTime(2020), lastDate: DateTime(2100));
               if (p != null) setState(() => _day = p);
             },
-            child: Text(dateStr(_day), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            child: Text(_periodLabel, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           ),
-          IconButton(onPressed: () => setState(() => _day = _day.add(const Duration(days: 1))), icon: const Icon(Icons.chevron_left)),
+          IconButton(onPressed: () => _shift(1), icon: const Icon(Icons.chevron_left)),
         ]),
+        Center(
+          child: SegmentedButton<int>(
+            segments: const [ButtonSegment(value: 0, label: Text('يومي')), ButtonSegment(value: 1, label: Text('أسبوعي')), ButtonSegment(value: 2, label: Text('شهري'))],
+            selected: {_period},
+            onSelectionChanged: (v) => setState(() => _period = v.first),
+          ),
+        ),
+        const SizedBox(height: 8),
         Row(children: [
-          _Sum('وارد اليوم', money(inn), AppColors.success),
+          _Sum('وارد $word', money(inn), AppColors.success),
           const SizedBox(width: 10),
-          _Sum('منصرف اليوم', money(out), AppColors.danger),
+          _Sum('منصرف $word', money(out), AppColors.danger),
           const SizedBox(width: 10),
-          _Sum('صافي اليوم', money(inn - out), AppColors.navy),
+          _Sum('صافي $word', money(inn - out), AppColors.navy),
         ]),
-        if (today.isEmpty) const EmptyState(icon: Icons.savings_outlined, text: 'لا توجد حركات في هذا اليوم'),
+        if (today.isEmpty) EmptyState(icon: Icons.savings_outlined, text: 'لا توجد حركات في $word'),
         for (var i = 0; i < today.length; i++)
           Appear(
             index: i,
