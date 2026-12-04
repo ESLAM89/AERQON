@@ -24,11 +24,18 @@ const kEditableFinance = <String, String>{
   'customerPayments': 'تحصيل من عميل',
   'supplierPayments': 'سداد لمورد',
   'cheques': 'شيك',
+  'purchases': 'توريد خامات',
+  'journal': 'قيد يومية',
 };
 
 /// Editable fields and their Arabic labels (only those present on the record are offered).
 const kEditableFields = <String, String>{
   'amount': 'المبلغ',
+  'qty': 'الكمية',
+  'unitPrice': 'سعر الوحدة',
+  'supplierInvoiceNo': 'رقم فاتورة المورد',
+  'deliveryNo': 'رقم البون',
+  'memo': 'البيان',
   'date': 'التاريخ',
   'statement': 'البيان',
   'description': 'الوصف',
@@ -51,20 +58,29 @@ const kEditableFields = <String, String>{
   return (collection, d.id);
 }
 
+const kNumericFields = {'amount', 'qty', 'unitPrice'};
+
+/// What a request to delete [collection]'s record changes (amounts go to zero, the record is kept, marked deleted).
+Map<String, Object?> voidPatch(String collection) => collection == 'purchases' ? {'qty': 0, 'voided': true} : {'amount': 0, 'voided': true};
+
+String recordTitle(Doc doc) => [doc.s('statement'), doc.s('category'), doc.s('materialName'), doc.s('memo'), doc.s('customerName'), doc.s('supplierName'), doc.s('number')]
+    .firstWhere((x) => x.isNotEmpty, orElse: () => '');
+
 Object? _plain(Object? v) => v is Timestamp ? v.toDate().toIso8601String() : v;
 String showValue(String field, Object? v) {
   if (v == null || '$v'.isEmpty) return '-';
-  if (field == 'amount') return money(v is num ? v : num.tryParse('$v') ?? 0);
+  if (kNumericFields.contains(field)) return money(v is num ? v : num.tryParse('$v') ?? 0);
   if (field == 'voided') return v == true ? 'محذوفة' : '-';
   if (field == 'date') return dateStr(v is String ? DateTime.tryParse(v) : v);
   return '$v';
 }
 
 class ChangeRequestsRepo {
-  ChangeRequestsRepo(this.base, this.notes, this.userName);
+  ChangeRequestsRepo(this.base, this.notes, this.userName, {this.roleName = ''});
   final EntityRepo base;
   final NotificationsRepo notes;
   final String userName;
+  final String roleName; // the requester's / approver's job title, kept in the audit log
   FirebaseFirestore get _db => FirebaseFirestore.instance;
 
   /// Creates a pending request. [after] holds only the changed fields (dates as DateTime).
@@ -75,7 +91,9 @@ class ChangeRequestsRepo {
     await softWait(ref.set({
       'collection': collection,
       'docId': doc.id,
-      'label': '${kEditableFinance[collection] ?? collection}: ${doc.s('statement').isNotEmpty ? doc.s('statement') : (doc.s('category').isNotEmpty ? doc.s('category') : doc.s('number'))}',
+      'label': '${kEditableFinance[collection] ?? collection}: ${recordTitle(doc)}',
+      'kind': after['voided'] == true ? 'delete' : 'edit',
+      'requestedRole': roleName,
       'before': before,
       'after': {for (final e in after.entries) e.key: _plain(e.value)},
       'reason': reason,
@@ -112,11 +130,23 @@ class ChangeRequestsRepo {
     for (final k in before.keys) {
       if ('${_plain(cur[k])}' != '${before[k]}') throw 'الحركة اتعدلت بعد تقديم الطلب (${kEditableFields[k] ?? k}). ارفض الطلب واطلب تعديلاً جديداً.';
     }
-    Object? store(String k, Object? v) => k == 'date' && v is String ? Timestamp.fromDate(DateTime.parse(v)) : (k == 'amount' ? numOf(v) : v);
+    Object? store(String k, Object? v) => k == 'date' && v is String ? Timestamp.fromDate(DateTime.parse(v)) : (kNumericFields.contains(k) ? numOf(v) : v);
     final patch = {for (final e in after.entries) e.key: store(e.key, e.value)};
     final delta = after.containsKey('amount') ? numOf(after['amount']) - numOf(before['amount']) : 0.0;
 
     final b = _db.batch();
+    if (collection == 'purchases') {
+      // supply receipt: recompute its value, then move the supplier balance and the stock by the difference
+      final qty = patch.containsKey('qty') ? numOf(patch['qty']) : numOf(cur['qty']);
+      final price = patch.containsKey('unitPrice') ? numOf(patch['unitPrice']) : numOf(cur['unitPrice']);
+      final net = qty * price;
+      final vat = double.parse((net * numOf(cur['vatRate']) / 100).toStringAsFixed(2));
+      patch.addAll({'net': net, 'vat': vat, 'total': net + vat});
+      final dTotal = net + vat - numOf(cur['total']);
+      final dQty = qty - numOf(cur['qty']);
+      if (dTotal != 0) b.update(base.col('suppliers').doc('${cur['supplierId']}'), {'totalPurchases': FieldValue.increment(dTotal)});
+      if (dQty != 0) b.update(base.col('materials').doc('${cur['materialId']}'), {'stockQty': FieldValue.increment(dQty)});
+    }
     b.update(target, {
       ...patch,
       'editHistory': FieldValue.arrayUnion([
@@ -129,7 +159,7 @@ class ChangeRequestsRepo {
       b.set(base.col('meta').doc('treasury'), {'balance': FieldValue.increment(sign(cur) * delta)}, SetOptions(merge: true));
     } else if (collection == 'bankTx' && delta != 0) {
       b.update(base.col('bankAccounts').doc('${cur['accountId']}'), {'balance': FieldValue.increment(sign(cur) * delta)});
-    } else if (collection != 'treasury' && collection != 'bankTx') {
+    } else if (collection != 'treasury' && collection != 'bankTx' && collection != 'purchases' && collection != 'journal') {
       if (collection == 'customerPayments' && delta != 0) {
         b.update(base.col('customers').doc('${cur['customerId']}'), {'totalPaid': FieldValue.increment(delta)});
       }
@@ -161,6 +191,7 @@ class ChangeRequestsRepo {
       'decisionNote': note,
       'decidedBy': base.uid,
       'decidedByName': userName,
+      'decidedRole': roleName,
       'decidedAt': FieldValue.serverTimestamp(),
     });
     await softWait(b.commit());
@@ -171,7 +202,8 @@ class ChangeRequestsRepo {
 final changeRequestsRepoProvider = Provider<ChangeRequestsRepo>((ref) {
   final u = ref.watch(authStateProvider).valueOrNull;
   final name = (u?.displayName?.trim().isNotEmpty ?? false) ? u!.displayName!.trim() : (u?.email ?? '');
-  return ChangeRequestsRepo(ref.watch(entityRepoProvider), ref.watch(notificationsRepoProvider), name);
+  return ChangeRequestsRepo(ref.watch(entityRepoProvider), ref.watch(notificationsRepoProvider), name,
+      roleName: ref.watch(activeRoleProvider)?.labelAr ?? '');
 });
 
 /// Opens the "request an edit" sheet for a financial record (redirects ledger entries to their source).
@@ -231,7 +263,7 @@ Future<void> requestVoid(BuildContext context, WidgetRef ref, String collection,
   final m = ScaffoldMessenger.of(context);
   try {
     final repo = ref.read(changeRequestsRepoProvider);
-    final rid = await repo.request(c, doc, {'amount': 0, 'voided': true}, reason.text.trim());
+    final rid = await repo.request(c, doc, voidPatch(c), reason.text.trim());
     if (direct) {
       final s = await ref.read(entityRepoProvider).col('changeRequests').doc(rid).get();
       await repo.approve(Doc(s.id, s.data()!), note: 'حذف مباشر من المدير العام');
@@ -254,7 +286,7 @@ class _EditRequestSheetState extends ConsumerState<_EditRequestSheet> {
   late final _fields = [for (final k in kEditableFields.keys) if (k != 'voided' && widget.doc.data.containsKey(k)) k];
   late final _c = {
     for (final k in _fields)
-      if (k != 'date') k: TextEditingController(text: k == 'amount' ? '${widget.doc.n(k)}' : widget.doc.s(k)),
+      if (k != 'date') k: TextEditingController(text: kNumericFields.contains(k) ? '${widget.doc.n(k)}' : widget.doc.s(k)),
   };
   late DateTime? _date = widget.doc.d('date');
   final _reason = TextEditingController();
@@ -273,9 +305,9 @@ class _EditRequestSheetState extends ConsumerState<_EditRequestSheet> {
       if (k == 'date') {
         final old = widget.doc.d('date');
         if (_date != null && (old == null || dayKey(old) != dayKey(_date!))) out['date'] = _date;
-      } else if (k == 'amount') {
+      } else if (kNumericFields.contains(k)) {
         final v = parseNum(_c[k]!.text);
-        if (v != null && v != widget.doc.n('amount')) out['amount'] = v;
+        if (v != null && v != widget.doc.n(k)) out[k] = v;
       } else if (_c[k]!.text.trim() != widget.doc.s(k)) {
         out[k] = _c[k]!.text.trim();
       }
@@ -309,7 +341,7 @@ class _EditRequestSheetState extends ConsumerState<_EditRequestSheet> {
           if (k == 'date')
             DateField(label: kEditableFields[k]!, initial: _date, onChanged: (d) => _date = d)
           else
-            appField(_c[k]!, kEditableFields[k]!, number: k == 'amount', required: k == 'amount'),
+            appField(_c[k]!, kEditableFields[k]!, number: kNumericFields.contains(k), required: kNumericFields.contains(k)),
         appField(_reason, 'سبب التعديل (إلزامي)', lines: 2),
       ],
     );
@@ -434,6 +466,151 @@ class _ApprovalsPageState extends ConsumerState<ApprovalsPage> {
                     Expanded(child: POutlinedButton(onPressed: _busy ? null : () => _decide(r, false), child: const Text('رفض'))),
                   ]),
               ],
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- audit log
+
+class _AuditItem {
+  _AuditItem(this.at, this.kind, this.title, this.who, this.whoRole, this.approver, this.approverRole, this.status, this.reason, this.changes);
+  final DateTime at;
+  final String kind; // edit / delete
+  final String title, who, whoRole, approver, approverRole, status, reason;
+  final List<(String, String, String)> changes; // field, before, after
+}
+
+/// Who edited and who deleted what: every reviewed change of financial records and every delivery-ticket edit,
+/// with the requester, the approver and their job titles.
+class AuditLogPage extends ConsumerStatefulWidget {
+  const AuditLogPage({super.key});
+  @override
+  ConsumerState<AuditLogPage> createState() => _AuditLogPageState();
+}
+
+class _AuditLogPageState extends ConsumerState<AuditLogPage> {
+  String _kind = 'all';
+  String _who = '';
+
+  List<_AuditItem> _items() {
+    String label(String k) => kEditableFields[k] ?? const {'driverName': 'السائق', 'truckNo': 'العربية', 'method': 'طريقة الصب'}[k] ?? k;
+    final out = <_AuditItem>[
+      for (final r in ref.watch(docsProvider('changeRequests')).valueOrNull ?? const <Doc>[])
+        _AuditItem(
+          r.d('createdAt') ?? DateTime.now(),
+          r.s('kind').isNotEmpty ? r.s('kind') : ((r.data['after'] as Map?)?['voided'] == true ? 'delete' : 'edit'),
+          r.s('label'),
+          r.s('requestedByName'),
+          r.s('requestedRole'),
+          r.s('decidedByName'),
+          r.s('decidedRole'),
+          r.s('status'),
+          r.s('reason'),
+          [
+            for (final e in ((r.data['after'] as Map?) ?? const {}).entries)
+              if (e.key != 'voided') (label('${e.key}'), showValue('${e.key}', ((r.data['before'] as Map?) ?? const {})[e.key]), showValue('${e.key}', e.value)),
+          ],
+        ),
+      for (final t in ref.watch(docsProvider('tickets')).valueOrNull ?? const <Doc>[])
+        for (final h in (t.data['editHistory'] as List?) ?? const [])
+          if (h is Map)
+            _AuditItem(
+              dateOf(h['at']) ?? DateTime.now(),
+              'edit',
+              'بون ${t.s('ticketNo')} - ${t.s('customerName')}',
+              '${h['byName'] ?? ''}',
+              '',
+              '',
+              '',
+              'approved',
+              '${h['reason'] ?? ''}',
+              [
+                for (final e in ((h['after'] as Map?) ?? const {}).entries)
+                  if ('${((h['before'] as Map?) ?? const {})[e.key]}' != '${e.value}')
+                    (label('${e.key}'), '${((h['before'] as Map?) ?? const {})[e.key] ?? '-'}', '${e.value}'),
+              ],
+            ),
+    ]..sort((a, b) => b.at.compareTo(a.at));
+    return out;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final all = _items();
+    final people = {for (final i in all) if (i.who.isNotEmpty) i.who}.toList()..sort();
+    final list = all.where((i) => (_kind == 'all' || i.kind == _kind) && (_who.isEmpty || i.who == _who || i.approver == _who)).toList();
+    const st = {'pending': 'بانتظار الاعتماد', 'approved': 'منفّذ', 'rejected': 'مرفوض'};
+    return NavyScaffold(
+      title: 'سجل التعديلات والحذف',
+      actions: [
+        ExportButton(
+          category: 'المراجعة',
+          table: () => ExportTable(
+            title: 'سجل التعديلات والحذف',
+            company: ref.read(companyProvider)?.s('legalName') ?? '',
+            columns: const [
+              ExportColumn('التاريخ'), ExportColumn('النوع'), ExportColumn('الحركة'), ExportColumn('التغيير'), ExportColumn('السبب'),
+              ExportColumn('بواسطة'), ExportColumn('وظيفته'), ExportColumn('الحالة'), ExportColumn('اعتمده'), ExportColumn('وظيفة المعتمد'),
+            ],
+            rows: [
+              for (final i in list)
+                [
+                  i.at, i.kind == 'delete' ? 'حذف' : 'تعديل', i.title, i.changes.map((c) => '${c.$1}: ${c.$2} ← ${c.$3}').join('، '), i.reason,
+                  i.who, i.whoRole, st[i.status] ?? i.status, i.approver, i.approverRole,
+                ],
+            ],
+          ),
+        ),
+      ],
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Panel(
+          accent: AppColors.teal,
+          child: Text(
+              'الصلاحيات: أي تعديل أو حذف لحركة مالية يحتاج اعتماد (المدير المالي / المحاسب القانوني / مدير المحطة)، '
+              'ولا يعتمد أحد طلبه بنفسه. المدير العام وحده يعدّل ويحذف مباشرة. الحذف لا يمسح الحركة: تُصفَّر وتبقى مشطوبة في السجل.',
+              style: TextStyle(fontSize: 12, color: AppColors.ink)),
+        ),
+        SegmentedButton<String>(
+          segments: const [ButtonSegment(value: 'all', label: Text('الكل')), ButtonSegment(value: 'edit', label: Text('تعديلات')), ButtonSegment(value: 'delete', label: Text('حذف'))],
+          selected: {_kind},
+          onSelectionChanged: (v) => setState(() => _kind = v.first),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          initialValue: _who,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'المستخدم', prefixIcon: Icon(Icons.person_search_rounded)),
+          items: [const DropdownMenuItem(value: '', child: Text('كل المستخدمين')), for (final p in people) DropdownMenuItem(value: p, child: Text(p))],
+          onChanged: (v) => setState(() => _who = v ?? ''),
+        ),
+        const SizedBox(height: 8),
+        if (list.isEmpty) const EmptyState(icon: Icons.history_rounded, text: 'لا توجد تعديلات أو عمليات حذف'),
+        for (final i in list.take(500))
+          Panel(
+            accent: i.kind == 'delete' ? AppColors.danger : (i.status == 'pending' ? AppColors.warning : AppColors.navy),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(i.kind == 'delete' ? Icons.delete_outline_rounded : Icons.edit_rounded, size: 18, color: i.kind == 'delete' ? AppColors.danger : AppColors.navy),
+                const SizedBox(width: 6),
+                Expanded(child: Text(i.title, style: const TextStyle(fontWeight: FontWeight.w800))),
+                Text(st[i.status] ?? i.status, style: TextStyle(fontSize: 11, color: AppColors.muted)),
+              ]),
+              Text('${i.kind == 'delete' ? 'حذف' : 'تعديل'}: ${i.who}${i.whoRole.isEmpty ? '' : ' (${i.whoRole})'} - ${dateStr(i.at)} ${timeStr(i.at)}',
+                  style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              if (i.approver.isNotEmpty)
+                Text('${i.status == 'rejected' ? 'رفضه' : 'اعتمده'}: ${i.approver}${i.approverRole.isEmpty ? '' : ' (${i.approverRole})'}',
+                    style: TextStyle(fontSize: 12, color: AppColors.muted)),
+              for (final c in i.changes)
+                Text.rich(TextSpan(children: [
+                  TextSpan(text: '${c.$1}: ', style: const TextStyle(fontWeight: FontWeight.w700)),
+                  TextSpan(text: c.$2, style: const TextStyle(color: AppColors.danger, decoration: TextDecoration.lineThrough)),
+                  const TextSpan(text: '  ←  '),
+                  TextSpan(text: c.$3, style: const TextStyle(color: AppColors.success, fontWeight: FontWeight.w800)),
+                ])),
+              if (i.reason.isNotEmpty) Text('السبب: ${i.reason}', style: const TextStyle(fontSize: 12.5)),
             ]),
           ),
       ]),

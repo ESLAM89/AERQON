@@ -108,7 +108,9 @@ service cloud.firestore {
         || (c in ['purchases', 'materials', 'materialIssues', 'stockAdjustments'] && feat(t, 'inventory')
             && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'financeManager']))
         || (c in ['equipment', 'fuel', 'maintenance'] && feat(t, 'fleet')
-            && roleIn(t, ['manager', 'generalManager', 'operations', 'fleet'])));
+            && roleIn(t, ['manager', 'generalManager', 'operations', 'fleet']))
+        // approvers apply reviewed corrections (supply receipts move stock and supplier balance)
+        || (c in ['purchases', 'materials', 'fuel', 'maintenance'] && approver(t) && resource != null));
     }
 
     // One free trial per account: trials/{uid} is created together with the trial station.

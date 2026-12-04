@@ -29,7 +29,7 @@ class EmployeesPage extends StatelessWidget {
 class AdvancesPage extends ConsumerWidget {
   const AdvancesPage({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => EntityPage(advanceDef, onEdit: (d) => requestEdit(context, ref, 'advances', d));
+  Widget build(BuildContext context, WidgetRef ref) => EntityPage(advanceDef, onEdit: (d) => requestEdit(context, ref, 'advances', d), onDelete: (d) => requestVoid(context, ref, 'advances', d));
 }
 
 class LeavesPage extends ConsumerWidget {

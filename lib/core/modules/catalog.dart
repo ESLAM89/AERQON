@@ -49,6 +49,7 @@ const kCategories = <ModuleCategory>[
     AppModule('المصروفات', Icons.payments_rounded, '/expenses', 'expenses'),
     AppModule('الشيكات', Icons.money_rounded, '/cheques', 'cheques'),
     AppModule('مراجعة واعتماد التعديلات', Icons.fact_check_rounded, '/approvals', 'approvals', keywords: 'تعديل حركة محاسب قانوني مدير مالي'),
+    AppModule('سجل التعديلات والحذف', Icons.history_rounded, '/audit-log', 'approvals', keywords: 'مين عدل مين حذف مراجعة صلاحيات'),
     AppModule('ملخص حسابات اليوم', Icons.summarize_rounded, '/daily-summary', 'dailySummary', keywords: 'يومي تقرير'),
   ]),
   ModuleCategory('costing', 'التكاليف والحسابات العامة', Icons.calculate_rounded, AppColors.teal, [

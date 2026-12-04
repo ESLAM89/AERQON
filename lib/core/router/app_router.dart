@@ -172,6 +172,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/daily-summary', () => const DailySummaryPage()),
       r('/costing/m3', () => const CostCalculatorPage()),
       r('/costing/daily', () => const DailyCostPage()),
+      r('/audit-log', () => const AuditLogPage()),
       r('/accounting/journal', () => const AccountingPage(view: 0)),
       r('/accounting/ledger', () => const AccountingPage(view: 1)),
       r('/accounting/trial', () => const AccountingPage(view: 2)),

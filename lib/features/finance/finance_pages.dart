@@ -85,14 +85,37 @@ class _Ledger extends ConsumerWidget {
     final tiles = <Widget>[];
     for (final r in sorted) {
       run += r.debit - r.credit;
+      final src = r.source?.$2;
+      final voided = src?.data['voided'] == true;
+      final edits = (src?.data['editHistory'] as List?) ?? const [];
+      final by = src?.s('createdByName') ?? '';
+      final lastEdit = edits.isEmpty ? null : edits.last as Map;
       tiles.add(Panel(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         child: ListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
-          title: Text(r.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(dateStr(r.date)),
-          onLongPress: r.source == null ? null : () => requestEdit(context, ref, r.source!.$1, r.source!.$2),
+          title: Text(voided ? '${r.label} (محذوفة)' : r.label,
+              style: TextStyle(fontWeight: FontWeight.w700, decoration: voided ? TextDecoration.lineThrough : null)),
+          subtitle: Text([
+            dateStr(r.date),
+            if (by.isNotEmpty) 'بواسطة $by',
+            if (lastEdit != null) '${voided ? 'حذفها' : 'عدّلها'} ${lastEdit['byName'] ?? ''}',
+          ].join(' - ')),
+          onLongPress: r.source == null || voided ? null : () => requestEdit(context, ref, r.source!.$1, r.source!.$2),
+          leading: r.source == null || voided
+              ? null
+              : PopupMenuButton<int>(
+                  tooltip: 'تعديل / حذف',
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onSelected: (v) => v == 0
+                      ? requestEdit(context, ref, r.source!.$1, r.source!.$2)
+                      : requestVoid(context, ref, r.source!.$1, r.source!.$2),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 0, child: ListTile(dense: true, leading: Icon(Icons.edit_rounded), title: Text('تعديل'))),
+                    PopupMenuItem(value: 1, child: ListTile(dense: true, leading: Icon(Icons.delete_outline_rounded, color: AppColors.danger), title: Text('حذف'))),
+                  ],
+                ),
           trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(r.debit > 0 ? '+ ${money(r.debit)}' : '- ${money(r.credit)}',
                 style: TextStyle(fontWeight: FontWeight.w800, color: r.debit > 0 ? AppColors.warning : AppColors.success)),
@@ -157,7 +180,7 @@ class CustomerDetailPage extends ConsumerWidget {
           _Sum('المتبقي', money(opening + sales - paid), AppColors.danger),
         ]),
         Panel(child: Text('الكميات: ${money(qty)} م³ في ${tickets.length} بون${c.s('project').isEmpty ? '' : ' - ${c.s('project')}'}')),
-        SectionTitle('كشف الحساب', trailing: Text('اضغط مطولاً على حركة لتعديلها', style: TextStyle(fontSize: 11, color: AppColors.muted))),
+        SectionTitle('كشف الحساب', trailing: Text('⋮ للتعديل أو الحذف (بعد الاعتماد)', style: TextStyle(fontSize: 11, color: AppColors.muted))),
         _Ledger(opening, rows),
       ]),
     );
@@ -260,7 +283,7 @@ class SupplierDetailPage extends ConsumerWidget {
       for (final b in buys)
         LedgerRow(b.d('date') ?? DateTime.now(),
             '${b.s('materialName')} - ${money(b.n('qty'))} ${b.s('unit')} × ${money(b.n('unitPrice'))}${b.n('vat') > 0 ? ' + ض.ق.م ${money(b.n('vat'))}' : ''}',
-            b.n('total'), 0),
+            b.n('total'), 0, source: ('purchases', b)),
       for (final p in pays)
         LedgerRow(p.d('date') ?? DateTime.now(), 'سداد ${_methodAr(p.s('method'))}', 0, p.n('amount'), source: ('supplierPayments', p)),
     ];
@@ -289,7 +312,7 @@ class SupplierDetailPage extends ConsumerWidget {
           const SizedBox(width: 10),
           _Sum('المتبقي له', money(opening + total - paid), AppColors.danger),
         ]),
-        SectionTitle('كشف الحساب', trailing: Text('اضغط مطولاً على حركة لتعديلها', style: TextStyle(fontSize: 11, color: AppColors.muted))),
+        SectionTitle('كشف الحساب', trailing: Text('⋮ للتعديل أو الحذف (بعد الاعتماد)', style: TextStyle(fontSize: 11, color: AppColors.muted))),
         _Ledger(opening, rows),
       ]),
     );

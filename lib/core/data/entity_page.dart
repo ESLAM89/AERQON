@@ -12,9 +12,10 @@ import 'entity_repo.dart';
 
 /// Generic list + add form driven by an [EntityDef].
 class EntityPage extends ConsumerStatefulWidget {
-  const EntityPage(this.def, {super.key, this.onTap, this.extra, this.canAdd = true, this.tab, this.tabs, this.onEdit});
+  const EntityPage(this.def, {super.key, this.onTap, this.extra, this.canAdd = true, this.tab, this.tabs, this.onEdit, this.onDelete});
   /// When set, each row gets an edit button (financial records: a reviewed change request).
   final void Function(Doc)? onEdit;
+  final void Function(Doc)? onDelete; // reviewed delete (void); the record stays, struck through
   final EntityDef def;
   final void Function(Doc)? onTap;
   final Widget? extra;
@@ -140,8 +141,12 @@ class _EntityPageState extends ConsumerState<EntityPage> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(def.titleOf(d.data),
-                                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
+                              Text(d.data['voided'] == true ? '${def.titleOf(d.data)} (محذوفة)' : def.titleOf(d.data),
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                      color: AppColors.ink,
+                                      decoration: d.data['voided'] == true ? TextDecoration.lineThrough : null)),
                               if (sub.isNotEmpty)
                                 Padding(
                                     padding: const EdgeInsets.only(top: 2),
@@ -150,7 +155,14 @@ class _EntityPageState extends ConsumerState<EntityPage> {
                           ),
                           if (tr != null)
                             Text(tr, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
-                          if (widget.onEdit != null)
+                          if (widget.onDelete != null && d.data['voided'] != true)
+                            IconButton(
+                              tooltip: 'حذف',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => widget.onDelete!(d),
+                              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+                            ),
+                          if (widget.onEdit != null && d.data['voided'] != true)
                             IconButton(
                               tooltip: 'تعديل',
                               visualDensity: VisualDensity.compact,
