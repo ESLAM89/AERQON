@@ -180,6 +180,7 @@ class EntityRepo {
       String notes = '',
       String? refType,
       String? refId,
+      String account = '',
       DateTime? date}) {
     b.set(
         col('treasury').doc(),
@@ -192,6 +193,7 @@ class EntityRepo {
           'date': Timestamp.fromDate(date ?? DateTime.now()),
           'refType': refType,
           'refId': refId,
+          if (account.isNotEmpty) 'account': account, // counter account in the journal
         }, 'treasury'));
     b.set(_bal, {'balance': FieldValue.increment(isIn ? amount : -amount)}, SetOptions(merge: true));
   }
@@ -249,9 +251,10 @@ class EntityRepo {
       required double amount,
       required String person,
       String notes = '',
+      String account = '',
       DateTime? date}) {
     final b = _db.batch();
-    _treasury(b, isIn: isIn, statement: statement, amount: amount, person: person, notes: notes, date: date);
+    _treasury(b, isIn: isIn, statement: statement, amount: amount, person: person, notes: notes, account: account, date: date);
     return softWait(b.commit());
   }
 

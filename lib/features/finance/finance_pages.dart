@@ -8,6 +8,7 @@ import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/attachments/attachments.dart';
 import '../audit/change_requests.dart';
+import '../accounting/domain/ledger.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/export/export_service.dart';
 import '../../core/export/export_table.dart';
@@ -679,6 +680,7 @@ class _TreasurySheetState extends ConsumerState<_TreasurySheet> {
   final _person = TextEditingController();
   final _notes = TextEditingController();
   bool _in = false;
+  String _account = '';
   DateTime _date = DateTime.now();
 
   @override
@@ -698,6 +700,7 @@ class _TreasurySheetState extends ConsumerState<_TreasurySheet> {
               amount: parseNum(_amount.text)!,
               person: _person.text.trim(),
               notes: _notes.text.trim(),
+              account: _account,
               date: _date,
             ),
         children: [
@@ -709,10 +712,28 @@ class _TreasurySheetState extends ConsumerState<_TreasurySheet> {
                 ButtonSegment(value: true, label: Text('وارد')),
               ],
               selected: {_in},
-              onSelectionChanged: (s) => setState(() => _in = s.first),
+              onSelectionChanged: (s) => setState(() {
+                _in = s.first;
+                _account = '';
+              }),
             ),
           ),
           appField(_statement, 'البيان (نوع الحركة)'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: DropdownButtonFormField<String>(
+              key: ValueKey(_in),
+              initialValue: _account,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'الحساب المقابل (لليومية الأمريكية)', prefixIcon: Icon(Icons.account_tree_outlined)),
+              items: [
+                DropdownMenuItem(value: '', child: Text(_in ? 'إيرادات أخرى (تلقائي)' : 'مصروفات متنوعة (تلقائي)')),
+                for (final c in _in ? kTreasuryInAccounts : kTreasuryOutAccounts)
+                  DropdownMenuItem(value: c, child: Text('${accountOf(c).code} - ${accountOf(c).name}', overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => setState(() => _account = v ?? ''),
+            ),
+          ),
           appField(_amount, 'المبلغ', number: true),
           appField(_person, _in ? 'اسم الدافع' : 'اسم المستلم'),
           DateField(label: 'التاريخ', onChanged: (d) => _date = d),

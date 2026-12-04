@@ -8,6 +8,7 @@ import 'package:aerqon/core/export/branded_pdf.dart';
 import 'package:aerqon/core/export/export_table.dart';
 import 'package:aerqon/features/lab/domain/cube.dart';
 import 'package:aerqon/features/costing/domain/costing.dart';
+import 'package:aerqon/features/accounting/domain/ledger.dart';
 import 'package:aerqon/features/banking/domain/reconcile.dart';
 import 'package:aerqon/features/einvoice/domain/tax.dart';
 
@@ -219,6 +220,52 @@ Future<void> main() async {
   check('cost per m3 2190.18', near(day.costPerM3, 2190.1753086, 1e-4));
   check('sales 388800, net profit 33991.6', near(day.salesValue, 388800) && near(day.netProfit, 33991.6, 1e-6));
   check('daily round trip', near(DailyCost.from(day.toMap()).netProfit, day.netProfit));
+
+  // ---- accounting: journal -> trial balance -> income statement -> balance sheet
+  {
+    final d1 = DateTime(2026, 11, 5), d2 = DateTime(2026, 12, 2);
+    final src = AccSources(
+      treasuryOpening: 10000,
+      customers: [{'_id': 'c1', 'name': 'أحمد', 'openingBalance': 2000}],
+      suppliers: [{'_id': 's1', 'name': 'أسمنت', 'openingBalance': 1000}],
+      purchases: [{'_id': 'p1', 'supplierName': 'أسمنت', 'materialId': 'cem', 'qty': 10, 'unitPrice': 100, 'net': 1000, 'vat': 140, 'total': 1140, 'date': d1}],
+      tickets: [{'_id': 't1', 'ticketNo': '1', 'customerName': 'أحمد', 'qty': 8, 'unitPrice': 500, 'createdAt': d2}],
+      materialIssues: [{'_id': 'm1', 'materialId': 'cem', 'qty': 4, 'source': 'production', 'date': d2}],
+      customerPayments: [{'_id': 'cp', 'customerName': 'أحمد', 'amount': 3000, 'method': 'cash', 'date': d2}],
+      supplierPayments: [{'_id': 'sp', 'supplierName': 'أسمنت', 'amount': 500, 'method': 'cheque', 'date': d2}],
+      treasury: [
+        {'_id': 'x1', 'type': 'in', 'amount': 3000, 'refType': 'customerPayments', 'date': d2}, // already posted by the payment
+        {'_id': 'x2', 'type': 'out', 'amount': 700, 'statement': 'سولار', 'refType': 'fuel', 'date': d2},
+        {'_id': 'x3', 'type': 'out', 'amount': 2000, 'refType': 'transfer', 'date': d2},
+        {'_id': 'x4', 'type': 'out', 'amount': 50, 'voided': true, 'date': d2},
+        {'_id': 'x5', 'type': 'out', 'amount': 300, 'account': '5400', 'date': d2},
+      ],
+      bankTx: [{'_id': 'b1', 'type': 'in', 'amount': 2000, 'refType': 'transfer', 'date': d2}],
+      manual: [
+        {'_id': 'j1', 'memo': 'إهلاك', 'date': d2, 'lines': [{'account': '5290', 'debit': 100}, {'account': '1700', 'credit': 100}]},
+      ],
+    );
+    final j = buildJournal(src);
+    check('every journal entry is balanced', j.every((e) => e.balanced));
+    check('treasury rows of payments are not doubled', j.where((e) => e.source == 'treasury').length == 3);
+    final tb = trialBalance(j);
+    final dr = tb.fold<double>(0, (a, r) => a + r.closeDr), cr = tb.fold<double>(0, (a, r) => a + r.closeCr);
+    check('trial balance: debit = credit', near(dr, cr, 0.001));
+    final cash = ledgerOf(j, '1100');
+    check('cash ledger = 10000 + 3000 - 700 - 2000 - 300', near(cash.closing, 10000));
+    check('transfer clearing nets to zero', near(ledgerOf(j, '1900').closing, 0));
+    check('customer balance = 2000 + 4000 - 3000', near(ledgerOf(j, '1300').closing, 3000));
+    check('supplier balance = 1000 + 1140 - 500', near(ledgerOf(j, '2100').closing, 1640));
+    check('stock = 1000 - 4 x 100', near(ledgerOf(j, '1400').closing, 600));
+    final inc = incomeStatement(j, from: DateTime(2026, 12, 1), to: DateTime(2027, 1, 1));
+    check('income: sales 4000, cogs 400', near(inc.totalRevenue, 4000) && near(inc.cogs, 400));
+    check('income: net = 4000 - 400 - 700 - 300 - 100', near(inc.netProfit, 2500));
+    final bs = balanceSheet(j);
+    check('balance sheet balances', bs.balanced);
+    check('retained earnings = net profit', near(bs.retained, 2500));
+    final nov = ledgerOf(j, '1400', from: DateTime(2026, 12, 1));
+    check('ledger opening carries earlier movements', near(nov.opening, 1000) && near(nov.closing, 600));
+  }
 
   if (fails > 0) exit(1);
 }

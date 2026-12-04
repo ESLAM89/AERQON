@@ -54,6 +54,11 @@ const kCategories = <ModuleCategory>[
   ModuleCategory('costing', 'التكاليف والحسابات العامة', Icons.calculate_rounded, AppColors.teal, [
     AppModule('تكلفة المتر المكعب', Icons.calculate_rounded, '/costing/m3', 'costing', keywords: 'خلطة سعر بيع هامش ربح تشغيل'),
     AppModule('متوسط التكلفة اليومية', Icons.today_rounded, '/costing/daily', 'costing', keywords: 'خلاطات مضخات سولار صافي ربح اليوم'),
+    AppModule('اليومية الأمريكية', Icons.menu_book_rounded, '/accounting/journal', 'accounting', keywords: 'قيود مدين دائن قيد يدوي'),
+    AppModule('دفتر الأستاذ', Icons.library_books_rounded, '/accounting/ledger', 'accounting', keywords: 'حساب رصيد'),
+    AppModule('ميزان المراجعة', Icons.balance_rounded, '/accounting/trial', 'accounting', keywords: 'أرصدة متزن'),
+    AppModule('قائمة الدخل (أرباح وخسائر)', Icons.trending_up_rounded, '/accounting/income', 'accounting', keywords: 'ميزان مرابحة ربح خسارة'),
+    AppModule('الميزانية العمومية', Icons.account_balance_rounded, '/accounting/balance', 'accounting', keywords: 'مركز مالي أصول خصوم'),
   ]),
   ModuleCategory('tax', 'الضرائب والفاتورة الإلكترونية', Icons.gavel_rounded, AppColors.pink, [
     AppModule('الفواتير الإلكترونية', Icons.qr_code_2_rounded, '/invoices?eta=1', 'invoices', keywords: 'ETA منظومة'),
