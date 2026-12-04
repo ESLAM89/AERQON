@@ -51,6 +51,10 @@ const kCategories = <ModuleCategory>[
     AppModule('مراجعة واعتماد التعديلات', Icons.fact_check_rounded, '/approvals', 'approvals', keywords: 'تعديل حركة محاسب قانوني مدير مالي'),
     AppModule('ملخص حسابات اليوم', Icons.summarize_rounded, '/daily-summary', 'dailySummary', keywords: 'يومي تقرير'),
   ]),
+  ModuleCategory('costing', 'التكاليف والحسابات العامة', Icons.calculate_rounded, AppColors.teal, [
+    AppModule('تكلفة المتر المكعب', Icons.calculate_rounded, '/costing/m3', 'costing', keywords: 'خلطة سعر بيع هامش ربح تشغيل'),
+    AppModule('متوسط التكلفة اليومية', Icons.today_rounded, '/costing/daily', 'costing', keywords: 'خلاطات مضخات سولار صافي ربح اليوم'),
+  ]),
   ModuleCategory('tax', 'الضرائب والفاتورة الإلكترونية', Icons.gavel_rounded, AppColors.pink, [
     AppModule('الفواتير الإلكترونية', Icons.qr_code_2_rounded, '/invoices?eta=1', 'invoices', keywords: 'ETA منظومة'),
     AppModule('إقرار القيمة المضافة', Icons.percent_rounded, '/tax/vat', 'tax', keywords: 'ضريبة خصم منبع'),

@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:aerqon/core/export/branded_pdf.dart';
 import 'package:aerqon/core/export/export_table.dart';
 import 'package:aerqon/features/lab/domain/cube.dart';
+import 'package:aerqon/features/costing/domain/costing.dart';
 import 'package:aerqon/features/banking/domain/reconcile.dart';
 import 'package:aerqon/features/einvoice/domain/tax.dart';
 
@@ -187,5 +188,37 @@ Future<void> main() async {
   File('/tmp/claude-0/-home-user-AERQON/a94c85d3-b615-5c15-b4fb-08e992f5a46d/scratchpad/cube.pdf').writeAsBytesSync(rep);
 
   print(fails == 0 ? 'ALL PASSED' : '$fails FAILED');
+  // ---------------- cost of 1 m3 (numbers from the "اسلام تكاليف" workbook)
+  final cm = CostModel.template();
+  check('sand 720kg/1.55 x 100 = 46.45', near(cm.mix[0].cost, 46.4516129, 1e-4));
+  check('gravel 1150kg/1.45 x 320 = 253.79', near(cm.mix[1].cost, 253.7931034, 1e-4));
+  check('cement 0.25t x 3850 = 962.5', near(cm.mix[3].cost, 962.5));
+  check('water 200kg x 75 = 15', near(cm.mix[4].cost, 15));
+  check('admixture 2kg/1.16 x 25 = 43.10', near(cm.mix[5].cost, 43.1034483, 1e-4));
+  check('materials per m3 = 1320.85', near(cm.materialsCost, 1320.8481646, 1e-4));
+  check('running cost = 386', near(cm.runningCost, 386));
+  check('price per m3 = 1856.85', near(cm.sellingPrice, 1856.8481646, 1e-4));
+  check('yield = 2322 / 2.4 / 1000 = 0.9675', near(cm.yieldM3, 0.9675));
+  check('cost model round trip', near(CostModel.from(cm.toMap()).sellingPrice, cm.sellingPrice));
+
+  // ---------------- daily average cost (sheet "1" of the daily workbook, 1-Apr-2021)
+  final day = DailyCost(
+    dieselPrice: 21.25,
+    mixers: [MixerRow(dieselL: 100, rent: 4200, trips: 8, m3: 72), MixerRow(dieselL: 50, rent: 4200, trips: 5, m3: 45), MixerRow(dieselL: 50, rent: 4200, trips: 5, m3: 45)],
+    pumps: [PumpRow(name: 'مضخه 47', dieselL: 100, m3: 162, rent: 16000)],
+    equipment: [EquipRow(name: 'لودر', dieselL: 100), EquipRow(name: 'خدمات', dieselL: 60), EquipRow(name: 'مولد', dieselL: 500)],
+    monthly: [CostItem('رواتب', 230000), CostItem('ارض', 180000), CostItem('سكن', 14000), CostItem('مكتب', 8000), CostItem('صيانة', 25000), CostItem('سيارة', 35000)],
+    daily: [CostItem('تربات', 18), CostItem('نثريات', 3000)],
+    materials: [MaterialRow(price: 385, qty: 67.31), MaterialRow(price: 385, qty: 61.77), MaterialRow(price: 80, qty: 77.22), MaterialRow(price: 18, qty: 490), MaterialRow(price: 3850, qty: 56.7), MaterialRow(price: 70, qty: 48.6)],
+    sales: [SaleRow(customer: 'ابراهيم جمال', qty: 162, price: 2400)],
+  );
+  check('mixers cost 16850 / 162 = 104.01', near(day.mixersCost, 16850) && near(day.mixersPerM3, 104.0123457, 1e-4));
+  check('pump cost 18125 / 162 = 111.88', near(day.pumpsCost, 18125) && near(day.pumpsPerM3, 111.8827160, 1e-4));
+  check('other costs 33443', near(day.otherCost, 33443, 1e-6));
+  check('materials 286390.4', near(day.materialsCost, 286390.4, 1e-6));
+  check('cost per m3 2190.18', near(day.costPerM3, 2190.1753086, 1e-4));
+  check('sales 388800, net profit 33991.6', near(day.salesValue, 388800) && near(day.netProfit, 33991.6, 1e-6));
+  check('daily round trip', near(DailyCost.from(day.toMap()).netProfit, day.netProfit));
+
   if (fails > 0) exit(1);
 }

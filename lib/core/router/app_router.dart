@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/costing/costing_pages.dart';
 import '../../features/admin/users_page.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/forgot_password_page.dart';
@@ -85,6 +86,10 @@ const _moduleOf = {
   'daily-summary': 'dailySummary',
   'work-orders': 'workOrders',
   'stock-count': 'stockCount',
+  'costing': 'costing',
+  'accounting': 'accounting',
+  'batching': 'batching',
+  'audit-log': 'approvals',
 };
 
 /// Keeps the branded splash on screen for a minimum time.
@@ -164,6 +169,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/notifications', () => const NotificationsPage()),
       r('/approvals', () => const ApprovalsPage()),
       r('/daily-summary', () => const DailySummaryPage()),
+      r('/costing/m3', () => const CostCalculatorPage()),
+      r('/costing/daily', () => const DailyCostPage()),
       r('/work-orders', () => const WorkOrdersPage()),
       r('/work-orders/new', () => const WorkOrderPage()),
       rp('/work-orders/:id', (id) => WorkOrderPage(id: id)),

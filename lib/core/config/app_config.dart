@@ -81,4 +81,7 @@ const kModuleFeature = <String, String?>{
   'dailySummary': null,
   'workOrders': null,
   'stockCount': 'inventory',
+  'costing': 'finance',
+  'accounting': 'finance',
+  'batching': null,
 };
