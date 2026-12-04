@@ -141,6 +141,8 @@ class _BatchingPageState extends ConsumerState<BatchingPage> {
   }
 
   Future<void> _pickFolder() async {
+    // a real folder path is needed to read the plant's files on the desktop
+    // ignore: deprecated_member_use
     final f = await FilePicker.getDirectoryPath(dialogTitle: 'اختر مجلد تقارير برنامج المحطة');
     if (f == null) return;
     try {
