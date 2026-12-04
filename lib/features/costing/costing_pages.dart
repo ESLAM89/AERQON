@@ -232,26 +232,61 @@ class _DailyCostPageState extends ConsumerState<DailyCostPage> {
 
   EntityRepo get _repo => ref.read(entityRepoProvider);
 
+  String _err = '';
+
+  /// Reads one document / query from the server, falling back to the phone's cache when slow or offline.
+  Future<T> _read<T>(Future<T> Function(GetOptions) get) async {
+    try {
+      return await get(const GetOptions()).timeout(const Duration(seconds: 6));
+    } catch (_) {
+      return get(const GetOptions(source: Source.cache));
+    }
+  }
+
   Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _d = null;
-    });
-    final key = dayKey(_day);
-    final snap = await _repo.col('dailyCosts').doc(key).get();
-    DailyCost d;
-    if (snap.exists) {
-      d = DailyCost.from(snap.data()!);
-      _isNew = false;
+    // first call comes from initState: no setState before the first frame
+    if (mounted && _d != null) {
+      setState(() {
+        _loading = true;
+        _d = null;
+      });
     } else {
-      // carry prices and fixed costs from the last saved day before this one
-      final prev = await _repo.col('dailyCosts').where(FieldPath.documentId, isLessThan: key).orderBy(FieldPath.documentId, descending: true).limit(1).get();
-      d = DailyCost.newDay(prev.docs.isEmpty ? null : DailyCost.from(prev.docs.first.data()));
+      _loading = true;
+    }
+    final key = dayKey(_day);
+    DailyCost d;
+    var err = '';
+    try {
+      final col = _repo.col('dailyCosts');
+      DocumentSnapshot<Map<String, dynamic>>? snap;
+      try {
+        snap = await _read((o) => col.doc(key).get(o));
+      } catch (_) {
+        snap = null; // not cached yet and no connection
+      }
+      if (snap != null && snap.exists && snap.data() != null) {
+        d = DailyCost.from(snap.data()!);
+        _isNew = false;
+      } else {
+        // carry prices and fixed costs from the last saved day before this one
+        DailyCost? last;
+        try {
+          final prev = await _read((o) => col.where(FieldPath.documentId, isLessThan: key).orderBy(FieldPath.documentId, descending: true).limit(1).get(o));
+          if (prev.docs.isNotEmpty) last = DailyCost.from(prev.docs.first.data());
+        } catch (_) {}
+        d = DailyCost.newDay(last);
+        _isNew = true;
+      }
+    } catch (e) {
+      // never leave the page spinning: start from the workbook's defaults and say why
+      d = DailyCost.newDay();
       _isNew = true;
+      err = '$e'.contains('permission') ? 'ليس لديك صلاحية قراءة بيانات التكاليف المحفوظة' : 'تعذّر تحميل اليوم المحفوظ: $e';
     }
     if (!mounted) return;
     setState(() {
       _d = d;
+      _err = err;
       _dirty = false;
       _loading = false;
     });
@@ -363,6 +398,7 @@ class _DailyCostPageState extends ConsumerState<DailyCostPage> {
               },
               icon: const Icon(Icons.chevron_left)),
         ]),
+        if (_err.isNotEmpty) Panel(accent: AppColors.danger, child: Text(_err, style: const TextStyle(fontWeight: FontWeight.w700))),
         if (_loading || d == null)
           const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
         else ...[
