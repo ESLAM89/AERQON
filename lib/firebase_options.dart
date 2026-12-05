@@ -35,8 +35,8 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyANwBX0EGZhJ5bgi-4UcI3n6qZMpxFvcLw',
-    appId: '1:592165278599:android:0000000000000000000000',
+    apiKey: 'AIzaSyDZhyGMOrlcRYhgyfui9UImA7c7-2qVYTs',
+    appId: '1:592165278599:android:38831c3a83051946057922',
     messagingSenderId: '592165278599',
     projectId: 'aerqon-app',
     storageBucket: 'aerqon-app.firebasestorage.app',
@@ -61,14 +61,15 @@ class DefaultFirebaseOptions {
   );
 
   /// Windows uses a Firebase *Web* app. Firebase console > Project settings > Your apps > Add app > Web (</>),
-  /// name it "AERQON Windows", then copy its appId here (looks like 1:592165278599:web:xxxxxxxx).
+  /// name it "AERQON Windows", then copy its apiKey and appId (looks like 1:592165278599:web:xxxxxxxx) into the two lines below.
   static const FirebaseOptions windows = FirebaseOptions(
-    apiKey: 'AIzaSyANwBX0EGZhJ5bgi-4UcI3n6qZMpxFvcLw',
+    apiKey: windowsApiKey,
     appId: windowsAppId,
     messagingSenderId: '592165278599',
     projectId: 'aerqon-app',
     authDomain: 'aerqon-app.firebaseapp.com',
     storageBucket: 'aerqon-app.firebasestorage.app',
   );
+  static const windowsApiKey = 'PASTE_WEB_API_KEY';
   static const windowsAppId = '1:592165278599:web:PASTE_WEB_APP_ID';
 }
