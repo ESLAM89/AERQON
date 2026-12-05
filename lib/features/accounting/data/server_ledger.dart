@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/data/entity_repo.dart';
 import '../../../core/tenant/branch_scope.dart';
 import '../../auth/data/auth_repository.dart';
@@ -22,6 +23,7 @@ final ledgerRebuildProvider = Provider<Doc?>((ref) => ref.watch(docProvider(('me
 /// The server books are used once they have been built for the station, and only for the whole station
 /// (a single branch keeps the live calculation, which can filter by branch).
 final serverBooksProvider = Provider<bool>((ref) =>
+    AppConfig.serverBooks &&
     ref.watch(ledgerRebuildProvider)?.s('status') == 'done' && ref.watch(selectedBranchProvider) == null);
 
 /// One summary entry per month (dated on the 1st): enough for trial balance, income statement and balance sheet

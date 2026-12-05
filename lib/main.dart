@@ -11,6 +11,10 @@ import 'firebase_options.dart'; // replaced by: flutterfire configure
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (defaultTargetPlatform == TargetPlatform.windows && DefaultFirebaseOptions.windowsAppId.contains('PASTE')) {
+    runApp(const _SetupRequired('نسخة الويندوز محتاجة appId لتطبيق Web في Firebase (lib/firebase_options.dart → windowsAppId).'));
+    return;
+  }
   try {
     await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   } catch (e) {

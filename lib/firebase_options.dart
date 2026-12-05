@@ -21,10 +21,7 @@ class DefaultFirebaseOptions {
       case TargetPlatform.macOS:
         return macos;
       case TargetPlatform.windows:
-        throw UnsupportedError(
-          'DefaultFirebaseOptions have not been configured for windows - '
-          'you can reconfigure this by running the FlutterFire CLI again.',
-        );
+        return windows;
       case TargetPlatform.linux:
         throw UnsupportedError(
           'DefaultFirebaseOptions have not been configured for linux - '
@@ -62,4 +59,16 @@ class DefaultFirebaseOptions {
     storageBucket: 'aerqon-app.firebasestorage.app',
     iosBundleId: 'com.aerqon.aerqon',
   );
+
+  /// Windows uses a Firebase *Web* app. Firebase console > Project settings > Your apps > Add app > Web (</>),
+  /// name it "AERQON Windows", then copy its appId here (looks like 1:592165278599:web:xxxxxxxx).
+  static const FirebaseOptions windows = FirebaseOptions(
+    apiKey: 'AIzaSyANwBX0EGZhJ5bgi-4UcI3n6qZMpxFvcLw',
+    appId: windowsAppId,
+    messagingSenderId: '592165278599',
+    projectId: 'aerqon-app',
+    authDomain: 'aerqon-app.firebaseapp.com',
+    storageBucket: 'aerqon-app.firebasestorage.app',
+  );
+  static const windowsAppId = '1:592165278599:web:PASTE_WEB_APP_ID';
 }

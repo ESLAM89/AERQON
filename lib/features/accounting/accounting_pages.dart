@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/export/export_service.dart';
 import '../../core/export/export_table.dart';
@@ -129,7 +130,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
           ),
         ),
         const SizedBox(height: 8),
-        _BooksStatus(server: server),
+        if (AppConfig.serverBooks) _BooksStatus(server: server),
         body,
         const SizedBox(height: 80),
       ]),
