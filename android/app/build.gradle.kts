@@ -9,6 +9,12 @@ plugins {
 
 android {
     namespace = "com.aerqon.aerqon"
+    // Release lint (lintVital) crashes inside some plugins (image_picker, google_sign_in) on newer JDKs.
+    // Turning it off here stops the app from asking the plugins to run it.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
