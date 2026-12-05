@@ -1,1 +1,57 @@
-{"firestore":{"rules":"firestore.rules","indexes":"firestore.indexes.json"},"storage":{"rules":"storage.rules"},"flutter":{"platforms":{"android":{"default":{"projectId":"aerqon-app","appId":"1:592165278599:android:f3b9cf63462e52cd057922","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"aerqon-app","configurations":{"android":"1:592165278599:android:f3b9cf63462e52cd057922","ios":"1:592165278599:ios:e650f65f1399f6c0057922","web":"1:592165278599:web:558bb5ad96b5be3d057922","windows":"1:592165278599:web:f50777d03e44b5aa057922"}}}}}}
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "aerqon-app",
+          "appId": "1:592165278599:android:f3b9cf63462e52cd057922",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "aerqon-app",
+          "configurations": {
+            "android": "1:592165278599:android:f3b9cf63462e52cd057922",
+            "ios": "1:592165278599:ios:e650f65f1399f6c0057922",
+            "web": "1:592165278599:web:558bb5ad96b5be3d057922",
+            "windows": "1:592165278599:web:f50777d03e44b5aa057922"
+          }
+        }
+      }
+    }
+  },
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "default",
+      "runtime": "nodejs22",
+      "ignore": [
+        "node_modules",
+        ".git",
+        "*.test.mjs"
+      ]
+    }
+  ],
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8080
+    },
+    "functions": {
+      "host": "127.0.0.1",
+      "port": 5001
+    },
+    "ui": {
+      "enabled": false
+    },
+    "singleProjectMode": true
+  }
+}

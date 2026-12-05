@@ -59,6 +59,8 @@ service cloud.firestore {
     // Keep in sync with StationRole.can() and kModuleFeature in the app.
     function canRead(t, c) {
       return (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques', 'dailyCosts', 'journal'] && fin(t) && feat(t, 'finance'))
+        // journal postings and monthly account totals: written by the server (Cloud Functions) only
+        || (c in ['postings', 'ledgerMonths'] && fin(t) && feat(t, 'finance'))
         || (c == 'batches' && (prodRead(t) || fin(t)))
         || (c in ['bankAccounts', 'bankTx', 'bankStatementLines'] && fin(t) && feat(t, 'banking'))
         || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))

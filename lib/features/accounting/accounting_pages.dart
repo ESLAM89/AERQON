@@ -7,6 +7,7 @@ import '../../core/export/export_table.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
+import 'data/server_ledger.dart';
 import 'domain/ledger.dart';
 
 /// The whole journal, rebuilt live from the station's records.
@@ -41,6 +42,7 @@ const _sources = {
   'suppliers': 'افتتاحي',
   'journal': 'قيد يدوي',
   'meta': 'افتتاحي',
+  'month': 'إجمالي شهري',
 };
 
 class AccountingPage extends ConsumerStatefulWidget {
@@ -68,9 +70,22 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final j = ref.watch(journalProvider);
-    final company = ref.watch(companyProvider)?.s('legalName') ?? '';
+    final server = ref.watch(serverBooksProvider);
     final (from, to) = _range;
+    final ms = (from?.millisecondsSinceEpoch, to?.millisecondsSinceEpoch);
+    // Server books: monthly totals for the statements; the period's postings for the journal / ledger detail.
+    final j = !server
+        ? ref.watch(journalProvider)
+        : switch (_view) {
+            0 => ref.watch(periodPostingsProvider(ms)).valueOrNull ?? const <JEntry>[],
+            1 => [
+                for (final e in ref.watch(monthTotalsProvider).valueOrNull ?? const <JEntry>[])
+                  if (from != null && e.date.isBefore(from)) e,
+                ...ref.watch(accountPostingsProvider((_account, ms.$1, ms.$2))).valueOrNull ?? const <JEntry>[],
+              ],
+            _ => ref.watch(monthTotalsProvider).valueOrNull ?? const <JEntry>[],
+          };
+    final company = ref.watch(companyProvider)?.s('legalName') ?? '';
     final body = switch (_view) {
       0 => _journal(j, from, to),
       1 => _ledger(j, from, to),
@@ -114,6 +129,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
           ),
         ),
         const SizedBox(height: 8),
+        _BooksStatus(server: server),
         body,
         const SizedBox(height: 80),
       ]),
@@ -129,7 +145,7 @@ class _AccountingPageState extends ConsumerState<AccountingPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Panel(child: Text('${list.length} قيد - إجمالي المدين = إجمالي الدائن = ${money(dr)}', style: const TextStyle(fontWeight: FontWeight.w700))),
       for (final e in list.take(400)) _EntryCard(e),
-      if (list.length > 400) Text('يظهر آخر 400 قيد. صدّر الملف لرؤية الكل.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
+      if (list.length >= 400) Text('يظهر آخر 400 قيد. اختر فترة أقصر أو صدّر الملف.', style: TextStyle(color: AppColors.muted, fontSize: 12)),
     ]);
   }
 
@@ -491,6 +507,52 @@ class _ManualEntrySheetState extends ConsumerState<ManualEntrySheet> {
             style: TextStyle(fontWeight: FontWeight.w800, color: (dr - cr).abs() < 0.005 ? AppColors.success : AppColors.danger)),
         const SizedBox(height: 8),
       ],
+    );
+  }
+}
+
+/// Where the numbers come from + the "rebuild books" action.
+class _BooksStatus extends ConsumerWidget {
+  const _BooksStatus({required this.server});
+  final bool server;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final r = ref.watch(ledgerRebuildProvider);
+    final status = r?.s('status') ?? '';
+    final busy = status == 'requested' || status == 'running';
+    final text = switch (status) {
+      'requested' || 'running' => 'جاري بناء الدفاتر على السيرفر...',
+      'failed' => 'فشل بناء الدفاتر: ${r?.s('error')}',
+      'done' => server ? 'الأرقام من دفاتر السيرفر (تتحدث تلقائياً مع كل حركة)' : 'فرع محدد: الحساب مباشر من حركات الفرع',
+      _ => 'الحساب مباشر من الحركات. لتقارير سريعة ودقيقة لأي حجم بيانات اضغط "بناء الدفاتر" مرة واحدة.',
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        Icon(server ? Icons.cloud_done_rounded : Icons.calculate_rounded, size: 18, color: status == 'failed' ? AppColors.danger : AppColors.muted),
+        const SizedBox(width: 6),
+        Expanded(child: Text(text, style: TextStyle(fontSize: 12, color: AppColors.muted))),
+        TextButton(
+          onPressed: busy
+              ? null
+              : () async {
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (c) => AlertDialog(
+                      title: const Text('بناء الدفاتر'),
+                      content: const Text('سيعيد السيرفر ترحيل كل الحركات من البداية. قد يستغرق دقائق للمحطات الكبيرة. متابعة؟'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('إلغاء')),
+                        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('ابدأ')),
+                      ],
+                    ),
+                  );
+                  if (ok == true) await requestLedgerRebuild(ref);
+                },
+          child: Text(busy ? 'جاري...' : (status == 'done' ? 'إعادة البناء' : 'بناء الدفاتر')),
+        ),
+      ]),
     );
   }
 }

@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -15,6 +17,7 @@ Future<void> main() async {
     runApp(_SetupRequired('$e'));
     return;
   }
+  _activateAppCheck();
   // Offline-first: every read/write works without network and syncs when it returns.
   FirebaseFirestore.instance.settings = const Settings(
     persistenceEnabled: true,
@@ -64,4 +67,17 @@ class _SetupRequired extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// App Check: only the real AERQON app (signed Android build / genuine iPhone) can call the database,
+/// so a copied API key or a script cannot read or flood it. Not available on Windows / web builds here.
+/// Enforcement is switched on in the Firebase console once all users have updated.
+void _activateAppCheck() {
+  if (kIsWeb || !(defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS)) return;
+  FirebaseAppCheck.instance
+      .activate(
+        androidProvider: kDebugMode ? AndroidProvider.debug : AndroidProvider.playIntegrity,
+        appleProvider: kDebugMode ? AppleProvider.debug : AppleProvider.appAttestWithDeviceCheckFallback,
+      )
+      .catchError((Object e) => debugPrint('App Check: $e'));
 }

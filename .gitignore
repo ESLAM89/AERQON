@@ -12,3 +12,5 @@ ios/Runner/GoogleService-Info.plist
 firebase-debug.log
 
 .DS_Store
+firestore-debug.log
+*-debug.log

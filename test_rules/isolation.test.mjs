@@ -216,3 +216,18 @@ test('each role writes what its job needs', async () => {
   await assertSucceeds(getDoc(doc(as('repA'), `stations/${A}/tickets/k1`)));
   await assertFails(getDoc(doc(as('repA'), `stations/${A}/purchases/p1`)));
 });
+
+test('journal postings and monthly totals: finance reads, nobody in the app writes', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), `stations/${A}/ledgerMonths/2026-12`), { dr: { 1100: 5 } });
+    await setDoc(doc(ctx.firestore(), `stations/${A}/postings/treasury__t1`), { lines: [] });
+  });
+  await assertSucceeds(getDoc(doc(as('accA'), `stations/${A}/ledgerMonths/2026-12`)));
+  await assertSucceeds(getDoc(doc(as('accA'), `stations/${A}/postings/treasury__t1`)));
+  for (const uid of ['accA', 'mgrA']) {
+    await assertFails(setDoc(doc(as(uid), `stations/${A}/ledgerMonths/2026-12`), { dr: { 1100: 999999 } }));
+    await assertFails(setDoc(doc(as(uid), `stations/${A}/postings/fake`), { lines: [] }));
+  }
+  await assertFails(getDoc(doc(as('exeA'), `stations/${A}/ledgerMonths/2026-12`)));
+  await assertFails(getDoc(doc(as('mgrB'), `stations/${A}/ledgerMonths/2026-12`)));
+});
