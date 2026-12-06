@@ -1,13 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/theme/app_colors.dart';
 
 class SplashPage extends StatelessWidget {
   const SplashPage({super.key});
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        backgroundColor: AppColors.navy,
+        backgroundColor: const Color(0xFF161417),
         body: Stack(fit: StackFit.expand, children: [
           TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),

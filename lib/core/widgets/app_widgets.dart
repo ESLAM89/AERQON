@@ -26,15 +26,21 @@ class AerqonLogo extends StatelessWidget {
     return FittedBox(
       fit: BoxFit.scaleDown,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.change_history_rounded, size: 44 * scale, color: AppColors.gold),
-        SizedBox(height: 2 * scale),
+        Image.asset(kBrandMark, width: 64 * scale, filterQuality: FilterQuality.medium),
+        SizedBox(height: 8 * scale),
         Text('AERQON', style: TextStyle(color: fg, fontSize: 28 * scale, fontWeight: FontWeight.w900, letterSpacing: 5, height: 1.1)),
+        Container(width: 22 * scale, height: 2.5 * scale, margin: EdgeInsets.symmetric(vertical: 5 * scale), color: kBrandOrange),
         Text('READY MIX ERP',
             style: TextStyle(color: fg.withValues(alpha: .7), fontSize: 10 * scale, fontWeight: FontWeight.w600, letterSpacing: 2)),
       ]),
     );
   }
 }
+
+/// New AERQON brand (same as the launcher icon).
+const kBrandMark = 'assets/images/brand_mark.png';
+const kBrandDark = Color(0xFF161417);
+const kBrandOrange = Color(0xFFF26A21);
 
 /// Small square brand mark used in headers and the sidebar.
 class BrandMark extends StatelessWidget {
@@ -44,11 +50,9 @@ class BrandMark extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [AppColors.primary, Color(0xFF2B5788)]),
-          borderRadius: BorderRadius.circular(size * .28),
-        ),
-        child: Icon(Icons.change_history_rounded, color: AppColors.gold, size: size * .6),
+        padding: EdgeInsets.all(size * .16),
+        decoration: BoxDecoration(color: kBrandDark, borderRadius: BorderRadius.circular(size * .28)),
+        child: Image.asset(kBrandMark, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
       );
 }
 
@@ -662,11 +666,7 @@ class AuthShell extends StatelessWidget {
       body: wide
           ? Row(children: [
               Expanded(
-                child: Stack(fit: StackFit.expand, children: [
-                  hero,
-                  DecoratedBox(decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: .55))),
-                  const Center(child: AerqonLogo(scale: 1.6)),
-                ]),
+                child: ColoredBox(color: kBrandDark, child: hero), // the picture already carries the logo
               ),
               SizedBox(width: 520, child: Padding(padding: const EdgeInsets.all(32), child: Center(child: card))),
             ])
