@@ -8,6 +8,8 @@ $version = ((Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').
 if (-not $version) { $version = '1.0.0' }
 
 flutter pub get
+# Flutter sometimes skips creating this folder; the Windows install step needs it.
+New-Item -ItemType Directory -Force (Join-Path $root 'build\native_assets\windows') | Out-Null
 flutter build windows --release
 if ($LASTEXITCODE -ne 0) { throw 'flutter build windows failed' }
 
