@@ -10,6 +10,7 @@ import 'package:aerqon/features/lab/domain/cube.dart';
 import 'package:aerqon/features/costing/domain/costing.dart';
 import 'package:aerqon/features/accounting/domain/ledger.dart';
 import 'package:aerqon/features/batching/domain/batch_report.dart';
+import 'package:aerqon/features/exchange/domain/exchange.dart';
 import 'package:aerqon/features/banking/domain/reconcile.dart';
 import 'package:aerqon/features/einvoice/domain/tax.dart';
 
@@ -292,6 +293,26 @@ Future<void> main() async {
     ]);
     check('batch report (Arabic): datetime + Arabic digits', ar.rows.length == 1 && ar.rows.first.time == DateTime(2026, 12, 3, 21, 5) && near(ar.rows.first.qty, 6) && ar.rows.first.driver == 'محمود');
     check('batch report (Arabic): customer and materials', ar.rows.first.customer == 'شركة النيل' && ar.rows.first.materials.length == 2);
+  }
+
+  // ---- concrete exchanged with other plants ----
+  {
+    XMove mv(String id, String dir, double q, DateTime d, {String p = 'A', double price = 0, bool voided = false}) =>
+        XMove(id, {'direction': dir, 'qty': q, 'date': d, 'partnerId': p, 'unitPrice': price, if (voided) 'voided': true});
+    final moves = [
+      mv('1', 'out', 20, DateTime(2026, 11, 20), price: 1000),
+      mv('2', 'in', 8, DateTime(2026, 12, 2)),
+      mv('3', 'out', 12, DateTime(2026, 12, 5), price: 1100),
+      mv('4', 'in', 50, DateTime(2026, 12, 6), voided: true),
+      mv('5', 'in', 6, DateTime(2026, 12, 7), p: 'B'),
+    ];
+    final all = exchangeStatement(moves, 'A', opening: 5);
+    check('exchange: balance = opening + out - in', near(all.closing, 29) && all.rows.length == 3 && near(all.rows.last.balance, 29));
+    final dec = exchangeStatement(moves, 'A', opening: 5, from: DateTime(2026, 12), to: DateTime(2027));
+    check('exchange: period opening carries earlier moves', near(dec.opening, 25) && near(dec.out, 12) && near(dec.inn, 8) && near(dec.closing, 29));
+    check('exchange: value from unit price', near(all.outValue, 20 * 1000 + 12 * 1100));
+    final b = exchangeBalances(moves, {'A': 5});
+    check('exchange: balances per plant, voided ignored', near(b['A']!, 29) && near(b['B']!, -6) && balanceWords(-6) == 'لهم عندنا');
   }
 
   if (fails > 0) exit(1);

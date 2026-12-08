@@ -231,3 +231,15 @@ test('journal postings and monthly totals: finance reads, nobody in the app writ
   await assertFails(getDoc(doc(as('exeA'), `stations/${A}/ledgerMonths/2026-12`)));
   await assertFails(getDoc(doc(as('mgrB'), `stations/${A}/ledgerMonths/2026-12`)));
 });
+
+test('concrete exchange with other plants: production records it, other stations cannot see it, nobody deletes', async () => {
+  const p = doc(as('exeA'), `stations/${A}/partnerStations/p1`);
+  await assertSucceeds(setDoc(p, { name: 'محطة النور', openingBalance: 0 }));
+  const m = doc(as('exeA'), `stations/${A}/concreteExchange/m1`);
+  await assertSucceeds(setDoc(m, { direction: 'out', partnerId: 'p1', qty: 12, driverName: 'محمود' }));
+  await assertSucceeds(updateDoc(m, { driverName: 'سيد' }));
+  await assertSucceeds(getDoc(doc(as('accA'), `stations/${A}/concreteExchange/m1`)));
+  await assertFails(getDoc(doc(as('mgrB'), `stations/${A}/concreteExchange/m1`)));
+  await assertFails(setDoc(doc(as('mgrB'), `stations/${A}/concreteExchange/x`), { qty: 1 }));
+  await assertFails(deleteDoc(m));
+});

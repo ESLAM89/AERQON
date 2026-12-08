@@ -8,7 +8,7 @@ import '../../features/auth/data/auth_repository.dart';
 const kBranchScoped = {
   'pours', 'tickets', 'treasury', 'expenses', 'cheques', 'purchases', 'materialIssues', 'fuel',
   'maintenance', 'attendance', 'invoices', 'pumpBookings', 'concreteTests', 'customerPayments',
-  'supplierPayments', 'bankTx', 'quotations',
+  'supplierPayments', 'bankTx', 'quotations', 'concreteExchange',
 };
 
 class BranchRef {

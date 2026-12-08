@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/costing/costing_pages.dart';
 import '../../features/accounting/accounting_pages.dart';
 import '../../features/batching/batching_pages.dart';
+import '../../features/exchange/exchange_pages.dart';
 import '../../features/admin/users_page.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/forgot_password_page.dart';
@@ -91,6 +92,7 @@ const _moduleOf = {
   'costing': 'costing',
   'accounting': 'accounting',
   'batching': 'batching',
+  'exchange': 'exchange',
   'audit-log': 'approvals',
 };
 
@@ -175,6 +177,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/costing/daily', () => const DailyCostPage()),
       r('/audit-log', () => const AuditLogPage()),
       r('/batching', () => const BatchingPage()),
+      r('/exchange', () => const ExchangePage()),
+      rp('/exchange/:id', (id) => ExchangeStatementPage(id)),
       r('/accounting/journal', () => const AccountingPage(view: 0)),
       r('/accounting/ledger', () => const AccountingPage(view: 1)),
       r('/accounting/trial', () => const AccountingPage(view: 2)),

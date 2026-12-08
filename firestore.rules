@@ -62,6 +62,7 @@ service cloud.firestore {
         // journal postings and monthly account totals: written by the server (Cloud Functions) only
         || (c in ['postings', 'ledgerMonths'] && fin(t) && feat(t, 'finance'))
         || (c == 'batches' && (prodRead(t) || fin(t)))
+        || (c in ['partnerStations', 'concreteExchange'] && (prodRead(t) || fin(t)))
         || (c in ['bankAccounts', 'bankTx', 'bankStatementLines'] && fin(t) && feat(t, 'banking'))
         || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
         || (c == 'invoices' && feat(t, 'einvoice') && roleIn(t, ['reports']))
@@ -89,6 +90,8 @@ service cloud.firestore {
       return licensed(t) && (
            (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques', 'dailyCosts', 'journal'] && fin(t) && feat(t, 'finance'))
         || (c == 'batches' && roleIn(t, ['manager', 'generalManager', 'execution', 'operations', 'accountant']))
+        // concrete exchanged with other plants (no deletes: a movement is cancelled with voided=true)
+        || (c in ['partnerStations', 'concreteExchange'] && roleIn(t, ['manager', 'generalManager', 'execution', 'operations', 'accountant']))
         || (c in ['bankAccounts', 'bankTx', 'bankStatementLines'] && fin(t) && feat(t, 'banking'))
         || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
         || (c == 'settings' && fin(t))

@@ -33,6 +33,7 @@ const kCategories = <ModuleCategory>[
   ModuleCategory('production', 'الإنتاج والجودة', Icons.factory_rounded, AppColors.accent, [
     AppModule('تقارير محطة الخلط (الباتشات)', Icons.precision_manufacturing_rounded, '/batching', 'batching', keywords: 'باتش برنامج المحطة ملف رفع تلقائي فلاشة'),
     AppModule('الإنتاج والصبات', Icons.precision_manufacturing_rounded, '/execution', 'execution', keywords: 'بون رحلات'),
+    AppModule('تبادل الخرسانة مع المحطات', Icons.swap_horiz_rounded, '/exchange', 'exchange', keywords: 'محطة تانية سلفة امتار خدت مني كشف رصيد سواق خلاطة'),
     AppModule('أوامر التشغيل', Icons.engineering_rounded, '/work-orders', 'workOrders', keywords: 'أمر تشغيل عمال موافقة'),
     AppModule('حجوزات المضخات', Icons.water_rounded, '/pumps', 'pumps'),
     AppModule('فحوصات المكعبات', Icons.science_rounded, '/lab', 'lab', keywords: 'معمل'),
