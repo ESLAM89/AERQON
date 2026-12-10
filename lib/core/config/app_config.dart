@@ -9,7 +9,7 @@ class AppConfig {
   static const trialMaxTickets = 50;
   static const currency = 'ج.م';
   /// Shown at the bottom of the settings screen: confirms which build is running on the device.
-  static const build = '2026.12.08 (تبادل الخرسانة مع المحطات)';
+  static const build = '2026.12.10 (رجوع شاشة البداية وصورة الدخول)';
   /// true only after the Cloud Functions in functions/ are deployed (needs the Firebase Blaze plan).
   /// While false (free Spark plan) the accounting is computed in the app and the "build books" button is hidden.
   static const serverBooks = false;

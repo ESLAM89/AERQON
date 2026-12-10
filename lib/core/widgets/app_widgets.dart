@@ -666,7 +666,11 @@ class AuthShell extends StatelessWidget {
       body: wide
           ? Row(children: [
               Expanded(
-                child: ColoredBox(color: kBrandDark, child: hero), // the picture already carries the logo
+                child: Stack(fit: StackFit.expand, children: [
+                  hero,
+                  DecoratedBox(decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: .55))),
+                  const Center(child: AerqonLogo(scale: 1.6)),
+                ]),
               ),
               SizedBox(width: 520, child: Padding(padding: const EdgeInsets.all(32), child: Center(child: card))),
             ])

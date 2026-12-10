@@ -14,3 +14,17 @@ firebase-debug.log
 .DS_Store
 firestore-debug.log
 *-debug.log
+
+# Build / tool leftovers and local secrets
+.kotlin/
+android/.kotlin/
+*.log
+.env
+*.env.local
+*.jks
+*.keystore
+android/key.properties
+*.p12
+*.mobileprovision
+*-adminsdk-*.json
+serviceAccount*.json
