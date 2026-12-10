@@ -1,10 +1,9 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 
 const _img = 'assets/images/aerqon_splash.jpg';
+const _imgWide = 'assets/images/aerqon_splash_wide.jpg';
 
 class SplashPage extends StatelessWidget {
   const SplashPage({super.key});
@@ -21,24 +20,11 @@ class SplashPage extends StatelessWidget {
           curve: Curves.easeOut,
           builder: (_, v, child) => Opacity(opacity: v, child: child),
           child: LayoutBuilder(
-            builder: (_, c) {
-              // The picture is portrait: on phones it fills the screen; on wide screens
-              // (Windows, tablets in landscape) show it whole over a blurred copy of itself.
-              if (c.maxWidth / c.maxHeight < .75) {
-                return Image.asset(_img, fit: BoxFit.cover);
-              }
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                    child: Image.asset(_img, fit: BoxFit.cover),
-                  ),
-                  ColoredBox(color: AppColors.navy.withValues(alpha: .45)),
-                  Image.asset(_img, fit: BoxFit.contain),
-                ],
-              );
-            },
+            // Portrait picture on phones, landscape picture on wide screens (Windows, tablets).
+            builder: (_, c) => Image.asset(
+              c.maxWidth / c.maxHeight < .9 ? _img : _imgWide,
+              fit: BoxFit.cover,
+            ),
           ),
         ),
         const Positioned(
