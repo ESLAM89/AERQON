@@ -26,9 +26,13 @@ class EntityPage extends ConsumerStatefulWidget {
   ConsumerState<EntityPage> createState() => _EntityPageState();
 }
 
+/// Movement lists shown one month at a time (only that month is downloaded).
+const kMonthlyLists = {'expenses', 'fuel', 'maintenance', 'advances', 'adjustments'};
+
 class _EntityPageState extends ConsumerState<EntityPage> {
   String _q = '';
   int _t = 0;
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
 
   List<Doc> _visible(List<Doc> list) {
     final def = widget.def;
@@ -42,7 +46,8 @@ class _EntityPageState extends ConsumerState<EntityPage> {
   @override
   Widget build(BuildContext context) {
     final def = widget.def;
-    final docs = ref.watch(docsProvider(def.collection));
+    final monthly = kMonthlyLists.contains(def.collection);
+    final docs = monthly ? ref.watch(rangeDocsProvider(monthRange(def.collection, _month))) : ref.watch(docsProvider(def.collection));
     final tabs = widget.tabs;
     return NavyScaffold(
       title: def.title,
@@ -53,7 +58,7 @@ class _EntityPageState extends ConsumerState<EntityPage> {
         ExportButton(
           category: def.title,
           table: () => entityTable(def, _visible(docs.valueOrNull ?? const []),
-              subtitle: tabs == null ? null : tabs[_t].$1, company: ref.read(companyProvider)?.s('legalName') ?? ''),
+              subtitle: [if (monthly) 'شهر ${_month.month}/${_month.year}', if (tabs != null) tabs[_t].$1].join(' - '), company: ref.read(companyProvider)?.s('legalName') ?? ''),
         ),
       ],
       child: Column(children: [
@@ -78,6 +83,7 @@ class _EntityPageState extends ConsumerState<EntityPage> {
             ),
           ],
         ]),
+        if (monthly) MonthSwitcher(month: _month, onChanged: (m) => setState(() => _month = m)),
         if (tabs != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),

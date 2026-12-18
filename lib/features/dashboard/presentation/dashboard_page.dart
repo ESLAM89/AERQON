@@ -206,8 +206,8 @@ class _LicenseBanner extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final lic = ref.watch(licenseProvider);
-    final used = (ref.watch(ticketsProvider).valueOrNull ?? const <Ticket>[]).length;
     final cap = lic.maxTickets;
+    final used = ref.watch(ticketCountUpToProvider(cap)).valueOrNull ?? 0;
     final urgent = lic.daysLeft <= 2;
     final color = urgent ? AppColors.warning : AppColors.blue;
     return InkWell(

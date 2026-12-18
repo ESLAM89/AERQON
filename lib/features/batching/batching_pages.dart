@@ -239,7 +239,13 @@ class _BatchingPageState extends ConsumerState<BatchingPage> {
   Widget build(BuildContext context) {
     final day = dayKey(_day);
     final list = ref.watch(batchesOfDayProvider(day)).valueOrNull ?? const <Doc>[];
-    final tickets = {for (final t in ref.watch(docsProvider('tickets')).valueOrNull ?? const <Doc>[]) t.s('ticketNo'): t};
+    // tickets of the day before to the day after (a batch can be loaded around midnight)
+    final tickets = {
+      for (final t in ref.watch(rangeDocsProvider(('tickets', DateTime(_day.year, _day.month, _day.day - 1).millisecondsSinceEpoch,
+                  DateTime(_day.year, _day.month, _day.day + 2).millisecondsSinceEpoch))).valueOrNull ??
+          const <Doc>[])
+        t.s('ticketNo'): t
+    };
     final qty = list.fold<double>(0, (a, b) => a + b.n('qty'));
     final mats = <String, double>{};
     for (final b in list) {

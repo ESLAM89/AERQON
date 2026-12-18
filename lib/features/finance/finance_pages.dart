@@ -536,24 +536,22 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(docsProvider('treasury')).valueOrNull ?? const <Doc>[];
+    final (from, to) = _range;
+    // only the chosen period, plus the movements after it (to rebuild "balance after each movement");
+    // for the current day / week / month that second list is empty
+    final today = ref.watch(rangeDocsProvider(('treasury', from.millisecondsSinceEpoch, to.millisecondsSinceEpoch))).valueOrNull ?? const <Doc>[];
+    final later = ref.watch(rangeDocsProvider(('treasury', to.millisecondsSinceEpoch, DateTime(2100).millisecondsSinceEpoch))).valueOrNull ?? const <Doc>[];
     final branch = ref.watch(selectedBranchProvider);
-    // Company balance is kept in meta/treasury; a branch view shows the net of that branch's movements.
-    final bal = branch == null
-        ? (ref.watch(docProvider(('meta', 'treasury'))).valueOrNull?.n('balance') ?? 0)
-        : all.fold<double>(0, (a, e) => a + (e.s('type') == 'in' ? e.n('amount') : -e.n('amount')));
+    final bal = ref.watch(docProvider(('meta', 'treasury'))).valueOrNull?.n('balance') ?? 0;
+    double net(Doc e) => e.s('type') == 'in' ? e.n('amount') : -e.n('amount');
     // "remaining" after each entry, derived from the current balance (newest first)
     final after = <String, double>{};
-    var run = bal;
-    for (final e in all) {
+    var run = bal - later.fold<double>(0, (a, e) => a + net(e));
+    final far = DateTime(2000);
+    for (final e in [...today]..sort((a, b) => (b.d('date') ?? far).compareTo(a.d('date') ?? far))) {
       after[e.id] = run;
-      run += e.s('type') == 'in' ? -e.n('amount') : e.n('amount');
+      run -= net(e);
     }
-    final (from, to) = _range;
-    final today = all.where((e) {
-      final d = e.d('date') ?? DateTime(2000);
-      return !d.isBefore(from) && d.isBefore(to);
-    }).toList();
     final word = const ['اليوم', 'الأسبوع', 'الشهر'][_period];
     final inn = today.where((e) => e.s('type') == 'in').fold<double>(0, (a, e) => a + e.n('amount'));
     final out = today.where((e) => e.s('type') == 'out').fold<double>(0, (a, e) => a + e.n('amount'));

@@ -24,7 +24,8 @@ class _DailySummaryPageState extends ConsumerState<DailySummaryPage> {
   Widget build(BuildContext context) {
     final lic = ref.watch(licenseProvider);
     final branch = ref.watch(selectedBranchProvider);
-    List<Doc> docs(String c) => ref.watch(docsProvider(c)).valueOrNull ?? const <Doc>[];
+    final dayStart = DateTime(_day.year, _day.month, _day.day);
+    List<Doc> docs(String c) => periodDocs(ref, c, dayStart, dayStart.add(const Duration(days: 1)));
     bool today(Doc d, [String k = 'date']) {
       final v = d.d(k) ?? d.d('createdAt');
       return v != null && dayKey(v) == dayKey(_day);

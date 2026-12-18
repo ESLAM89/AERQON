@@ -22,6 +22,7 @@ class ProductionPage extends ConsumerStatefulWidget {
 
 class _ProductionPageState extends ConsumerState<ProductionPage> with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 2, vsync: this)..addListener(() => setState(() {}));
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
 
   @override
   void dispose() {
@@ -33,8 +34,9 @@ class _ProductionPageState extends ConsumerState<ProductionPage> with SingleTick
   Widget build(BuildContext context) {
     final canWrite = ref.watch(activeRoleProvider)?.canWriteProduction ?? false;
     final wide = isWide(context);
+    final ticketsUsed = ref.watch(ticketCountUpToProvider(ref.watch(licenseProvider).maxTickets)).valueOrNull ?? 0;
     final pours = ref.watch(poursProvider).valueOrNull ?? const <Pour>[];
-    final tickets = ref.watch(ticketsProvider).valueOrNull ?? const <Ticket>[];
+    final tickets = ref.watch(ticketsOfMonthProvider(_month)).valueOrNull ?? const <Ticket>[];
     final company = ref.watch(companyProvider)?.s('legalName') ?? '';
     ExportTable table() => _tabs.index == 0
         ? ExportTable(
@@ -46,7 +48,7 @@ class _ProductionPageState extends ConsumerState<ProductionPage> with SingleTick
             totals: ['الإجمالي', null, null, null, pours.fold<double>(0, (a, p) => a + p.requiredQty), pours.fold<double>(0, (a, p) => a + p.deliveredQty), null, null],
           )
         : ExportTable(
-            title: 'البونات',
+            title: 'البونات - شهر ${_month.month}/${_month.year}',
             company: company,
             columns: const [ExportColumn('رقم البون'), ExportColumn('التاريخ'), ExportColumn('العميل'), ExportColumn('الموقع'), ExportColumn('السائق'),
               ExportColumn('السيارة'), ExportColumn('الكمية م³', numeric: true), ExportColumn('الجهد', numeric: true), ExportColumn('الحالة')],
@@ -69,7 +71,7 @@ class _ProductionPageState extends ConsumerState<ProductionPage> with SingleTick
       body: Container(
         color: AppColors.bg,
         child: Column(children: [
-          Expanded(child: TabBarView(controller: _tabs, children: [_PoursTab(canWrite), _TicketsTab(canWrite)])),
+          Expanded(child: TabBarView(controller: _tabs, children: [_PoursTab(canWrite), _TicketsTab(canWrite, _month, (m) => setState(() => _month = m))])),
           if (canWrite)
             SafeArea(
               top: false,
@@ -78,7 +80,7 @@ class _ProductionPageState extends ConsumerState<ProductionPage> with SingleTick
                 child: PFilledButton(
                   onPressed: () {
                     if (_tabs.index == 1 &&
-                        ref.read(licenseProvider).capReached(ref.read(ticketsProvider).valueOrNull?.length ?? 0)) {
+                        ref.read(licenseProvider).capReached(ticketsUsed)) {
                       showDialog<void>(
                         context: context,
                         builder: (_) => AlertDialog(
@@ -172,16 +174,18 @@ class _PoursTab extends ConsumerWidget {
 }
 
 class _TicketsTab extends ConsumerWidget {
-  const _TicketsTab(this.canWrite);
+  const _TicketsTab(this.canWrite, this.month, this.onMonth);
   final bool canWrite;
+  final DateTime month;
+  final ValueChanged<DateTime> onMonth;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fmt = DateFormat('yyyy/MM/dd  HH:mm', 'en_US');
-    return ref.watch(ticketsProvider).when(
+    final body = ref.watch(ticketsOfMonthProvider(month)).when(
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Center(child: Text('$e', textDirection: TextDirection.ltr)),
           data: (list) => list.isEmpty
-              ? const EmptyState(icon: Icons.receipt_long_outlined, text: 'لا توجد بونات بعد')
+              ? const EmptyState(icon: Icons.receipt_long_outlined, text: 'لا توجد بونات في الشهر ده')
               : ListView.builder(
                   padding: const EdgeInsets.all(16),
                   itemCount: list.length,
@@ -219,6 +223,10 @@ class _TicketsTab extends ConsumerWidget {
                   },
                 ),
         );
+    return Column(children: [
+      MonthSwitcher(month: month, onChanged: onMonth),
+      Expanded(child: body),
+    ]);
   }
 }
 

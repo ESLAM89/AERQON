@@ -25,7 +25,7 @@ class _FinanceReportPageState extends ConsumerState<FinanceReportPage> {
 
   @override
   Widget build(BuildContext context) {
-    List<Doc> docs(String c) => ref.watch(docsProvider(c)).valueOrNull ?? const <Doc>[];
+    List<Doc> docs(String c) => periodDocs(ref, c, _m, DateTime(_m.year, _m.month + 1));
     final tickets = docs('tickets');
     final sales = _sum(tickets, 'qty', dateKey: 'createdAt', by: (d) => d.n('qty') * d.n('unitPrice'));
     final qty = _sum(tickets, 'qty', dateKey: 'createdAt');

@@ -11,9 +11,11 @@ import '../../core/widgets/app_widgets.dart';
 import 'data/server_ledger.dart';
 import 'domain/ledger.dart';
 
-/// The whole journal, rebuilt live from the station's records.
-final journalProvider = Provider<List<JEntry>>((ref) {
-  List<Rec> r(String c) => [for (final d in ref.watch(docsProvider(c)).valueOrNull ?? const <Doc>[]) {...d.data, '_id': d.id}];
+/// The whole journal, rebuilt live from the station's records (complete history: the trial balance and the
+/// balance sheet need every movement). Only while an accounting screen is open. For large companies the
+/// server books (Cloud Functions, AppConfig.serverBooks) keep monthly totals instead.
+final journalProvider = Provider.autoDispose<List<JEntry>>((ref) {
+  List<Rec> r(String c) => [for (final d in ref.watch(allDocsProvider(c)).valueOrNull ?? const <Doc>[]) {...d.data, '_id': d.id}];
   return buildJournal(AccSources(
     treasury: r('treasury'),
     bankTx: r('bankTx'),

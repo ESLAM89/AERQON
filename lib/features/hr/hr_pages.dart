@@ -183,8 +183,8 @@ class _PayrollPageState extends ConsumerState<PayrollPage> {
     final mk = monthKey(_m);
     final emps = (ref.watch(docsProvider('employees')).valueOrNull ?? const <Doc>[]).where((e) => e.data['active'] != false).toList();
     final att = ref.watch(docsWhereProvider(('attendance', 'month', mk))).valueOrNull ?? const <Doc>[];
-    final advs = (ref.watch(docsProvider('advances')).valueOrNull ?? const <Doc>[]).where((a) => sameMonth(a.d('date'), _m)).toList();
-    final adjs = (ref.watch(docsProvider('adjustments')).valueOrNull ?? const <Doc>[]).where((a) => sameMonth(a.d('date'), _m)).toList();
+    final advs = ref.watch(rangeDocsProvider(monthRange('advances', _m))).valueOrNull ?? const <Doc>[];
+    final adjs = ref.watch(rangeDocsProvider(monthRange('adjustments', _m))).valueOrNull ?? const <Doc>[];
     final leaves = (ref.watch(docsProvider('leaves')).valueOrNull ?? const <Doc>[]).where((l) => l.s('status') == 'approved').toList();
     final paid = {for (final p in ref.watch(docsWhereProvider(('salaryPayments', 'month', mk))).valueOrNull ?? const <Doc>[]) p.s('employeeId'): p};
 

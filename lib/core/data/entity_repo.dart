@@ -480,18 +480,69 @@ List<Doc> Function(List<Doc>) _branchFilter(Ref ref, String c) {
   return (l) => l.where((d) => d.data['branchId'] == b.id).toList();
 }
 
+/// Movement collections: they grow every day, so screens read them by period with [rangeDocsProvider]
+/// (only the chosen month / year is downloaded). Value = the date field the period is taken from.
+/// Everything else is master data (customers, suppliers, materials...) and is read in full.
+const kDateField = <String, String>{
+  'tickets': 'createdAt', 'pours': 'createdAt', 'treasury': 'date', 'bankTx': 'date', 'expenses': 'date',
+  'fuel': 'date', 'maintenance': 'date', 'advances': 'date', 'adjustments': 'date', 'purchases': 'date',
+  'customerPayments': 'date', 'supplierPayments': 'date', 'materialIssues': 'date', 'invoices': 'date',
+  'journal': 'date', 'concreteExchange': 'date', 'stockAdjustments': 'date', 'dailyCosts': 'date',
+  'batches': 'time', 'salaryPayments': 'createdAt',
+};
+
+/// Whole collection, no limit. Use for master data; for movements prefer [rangeDocsProvider].
+/// (The old 2000-document cap silently cut totals once a company grew past it.)
 final docsProvider = StreamProvider.family<List<Doc>, String>((ref, c) {
   final col = _col(ref, c);
   final f = _branchFilter(ref, c);
-  return col == null ? Stream.value(const []) : col.limit(2000).snapshots().map((s) => f(_docs(s)));
+  return col == null ? Stream.value(const []) : col.snapshots().map((s) => f(_docs(s)));
 });
 
-/// (collection, field, value)
+/// Whole collection, released when no screen uses it (accounting: full history, only while it is open).
+final allDocsProvider = StreamProvider.autoDispose.family<List<Doc>, String>((ref, c) {
+  final col = _col(ref, c);
+  final f = _branchFilter(ref, c);
+  return col == null ? Stream.value(const []) : col.snapshots().map((s) => f(_docs(s)));
+});
+
+/// (collection, field, value): e.g. one customer's tickets. No limit.
 final docsWhereProvider = StreamProvider.family<List<Doc>, (String, String, Object)>((ref, q) {
   final col = _col(ref, q.$1);
   final f = _branchFilter(ref, q.$1);
-  return col == null ? Stream.value(const []) : col.where(q.$2, isEqualTo: q.$3).limit(2000).snapshots().map((s) => f(_docs(s)));
+  return col == null ? Stream.value(const []) : col.where(q.$2, isEqualTo: q.$3).snapshots().map((s) => f(_docs(s)));
 });
+
+/// A period [from, to) of a movement collection, by its [kDateField]. Pass millisecondsSinceEpoch.
+/// Only that period is downloaded, so the cost stays the same however old the company is.
+/// Released as soon as no screen shows it.
+final rangeDocsProvider = StreamProvider.autoDispose.family<List<Doc>, (String, int, int)>((ref, q) {
+  final col = _col(ref, q.$1);
+  final f = _branchFilter(ref, q.$1);
+  if (col == null) return Stream.value(const []);
+  final field = kDateField[q.$1] ?? 'createdAt';
+  return col
+      .where(field, isGreaterThanOrEqualTo: Timestamp.fromMillisecondsSinceEpoch(q.$2))
+      .where(field, isLessThan: Timestamp.fromMillisecondsSinceEpoch(q.$3))
+      .snapshots()
+      .map((s) => f(_docs(s)));
+});
+
+/// What a report needs for [from, to): movement collections by period, master data in full.
+List<Doc> periodDocs(WidgetRef ref, String c, DateTime from, DateTime to) => kDateField.containsKey(c)
+    ? ref.watch(rangeDocsProvider((c, from.millisecondsSinceEpoch, to.millisecondsSinceEpoch))).valueOrNull ?? const <Doc>[]
+    : ref.watch(docsProvider(c)).valueOrNull ?? const <Doc>[];
+
+/// "From this date until now" (used to roll a running total back from today's balance).
+final kFarFuture = DateTime(2100);
+
+/// Convenience: the records of one calendar month.
+(String, int, int) monthRange(String c, DateTime m) =>
+    (c, DateTime(m.year, m.month).millisecondsSinceEpoch, DateTime(m.year, m.month + 1).millisecondsSinceEpoch);
+
+/// Convenience: the records of one day.
+(String, int, int) dayRange(String c, DateTime d) =>
+    (c, DateTime(d.year, d.month, d.day).millisecondsSinceEpoch, DateTime(d.year, d.month, d.day + 1).millisecondsSinceEpoch);
 
 /// Active branches of the company.
 final branchListProvider = Provider<List<BranchRef>>((ref) => [

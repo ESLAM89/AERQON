@@ -687,3 +687,30 @@ class AuthShell extends StatelessWidget {
     );
   }
 }
+
+
+/// "‹  شهر 12 / 2026  ›" — moves a month at a time; used by every screen that reads one month.
+class MonthSwitcher extends StatelessWidget {
+  const MonthSwitcher({super.key, required this.month, required this.onChanged, this.label});
+  final DateTime month;
+  final ValueChanged<DateTime> onChanged;
+  final String? label;
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final isCurrent = month.year == now.year && month.month == now.month;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      IconButton(
+        tooltip: 'الشهر اللي قبله',
+        onPressed: () => onChanged(DateTime(month.year, month.month - 1)),
+        icon: const Icon(Icons.chevron_right_rounded),
+      ),
+      Text(label ?? 'شهر ${month.month} / ${month.year}', style: const TextStyle(fontWeight: FontWeight.w800)),
+      IconButton(
+        tooltip: 'الشهر اللي بعده',
+        onPressed: isCurrent ? null : () => onChanged(DateTime(month.year, month.month + 1)),
+        icon: const Icon(Icons.chevron_left_rounded),
+      ),
+    ]);
+  }
+}

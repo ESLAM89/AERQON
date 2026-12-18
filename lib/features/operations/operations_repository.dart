@@ -303,22 +303,73 @@ bool _inBranch(Ref ref, Map<String, dynamic> m) {
   return b == null || m['branchId'] == b.id;
 }
 
-final poursProvider = StreamProvider<List<Pour>>((ref) {
+CollectionReference<Map<String, dynamic>>? _opsCol(Ref ref, String c) {
   final t = ref.watch(selectedTenantProvider);
   ref.watch(selectedBranchProvider);
-  if (t == null) return Stream.value(const []);
-  return FirebaseFirestore.instance
-      .collection('stations').doc(t.tenantId).collection('pours')
-      .orderBy('createdAt', descending: true).limit(500)
-      .snapshots().map((s) => s.docs.where((d) => _inBranch(ref, d.data())).map(Pour.fromDoc).toList());
+  return t == null ? null : FirebaseFirestore.instance.collection('stations').doc(t.tenantId).collection(c);
+}
+
+/// Pours still open (any age) — they must never drop out of the list.
+final _openPoursProvider = StreamProvider<List<Pour>>((ref) {
+  final col = _opsCol(ref, 'pours');
+  if (col == null) return Stream.value(const []);
+  return col
+      .where('status', whereIn: [PourStatus.inProgress.name, PourStatus.running.name])
+      .snapshots()
+      .map((s) => s.docs.where((d) => _inBranch(ref, d.data())).map(Pour.fromDoc).toList());
 });
 
+/// Pours of the last 60 days (finished ones included), newest first.
+final _recentPoursProvider = StreamProvider<List<Pour>>((ref) {
+  final col = _opsCol(ref, 'pours');
+  if (col == null) return Stream.value(const []);
+  final since = DateTime.now().subtract(const Duration(days: 60));
+  return col
+      .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime(since.year, since.month, since.day)))
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs.where((d) => _inBranch(ref, d.data())).map(Pour.fromDoc).toList());
+});
+
+/// Open pours + the last 60 days. Reading stays small however old the company is.
+final poursProvider = Provider<AsyncValue<List<Pour>>>((ref) {
+  final open = ref.watch(_openPoursProvider);
+  final recent = ref.watch(_recentPoursProvider);
+  if (open.hasError) return AsyncValue.error(open.error!, open.stackTrace ?? StackTrace.current);
+  if (recent.hasError) return AsyncValue.error(recent.error!, recent.stackTrace ?? StackTrace.current);
+  if (!open.hasValue || !recent.hasValue) return const AsyncValue.loading();
+  final ids = {for (final p in recent.value!) p.id};
+  return AsyncValue.data([...recent.value!, ...open.value!.where((p) => !ids.contains(p.id))]);
+});
+
+/// Tickets of one calendar month, newest first.
+final ticketsOfMonthProvider = StreamProvider.autoDispose.family<List<Ticket>, DateTime>((ref, m) {
+  final col = _opsCol(ref, 'tickets');
+  if (col == null) return Stream.value(const []);
+  return col
+      .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(DateTime(m.year, m.month)))
+      .where('createdAt', isLessThan: Timestamp.fromDate(DateTime(m.year, m.month + 1)))
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs.where((d) => _inBranch(ref, d.data())).map(Ticket.fromDoc).toList());
+});
+
+/// This month's tickets (home screen: today's quantity, trucks on the road).
 final ticketsProvider = StreamProvider<List<Ticket>>((ref) {
-  final t = ref.watch(selectedTenantProvider);
-  ref.watch(selectedBranchProvider);
-  if (t == null) return Stream.value(const []);
-  return FirebaseFirestore.instance
-      .collection('stations').doc(t.tenantId).collection('tickets')
-      .orderBy('createdAt', descending: true).limit(1000)
-      .snapshots().map((s) => s.docs.where((d) => _inBranch(ref, d.data())).map(Ticket.fromDoc).toList());
+  final now = DateTime.now();
+  final m = DateTime(now.year, now.month);
+  final col = _opsCol(ref, 'tickets');
+  if (col == null) return Stream.value(const []);
+  return col
+      .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(m))
+      .orderBy('createdAt', descending: true)
+      .snapshots()
+      .map((s) => s.docs.where((d) => _inBranch(ref, d.data())).map(Ticket.fromDoc).toList());
+});
+
+/// Number of tickets ever made, counted only up to [cap] + 1 (free trial limit).
+final ticketCountUpToProvider = StreamProvider.autoDispose.family<int, int>((ref, cap) {
+  final col = _opsCol(ref, 'tickets');
+  if (col == null) return Stream.value(0);
+  return col.limit(cap + 1).snapshots().map((s) => s.docs.length);
 });

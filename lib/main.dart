@@ -25,7 +25,8 @@ Future<void> main() async {
   // Offline-first: every read/write works without network and syncs when it returns.
   FirebaseFirestore.instance.settings = const Settings(
     persistenceEnabled: true,
-    cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    // bounded so the app does not keep growing on the device; older cached data is evicted first
+    cacheSizeBytes: 400 * 1024 * 1024,
   );
   await TrustedClock.init();
   runApp(const ProviderScope(child: AerqonApp()));

@@ -514,7 +514,7 @@ class _AuditLogPageState extends ConsumerState<AuditLogPage> {
               if (e.key != 'voided') (label('${e.key}'), showValue('${e.key}', ((r.data['before'] as Map?) ?? const {})[e.key]), showValue('${e.key}', e.value)),
           ],
         ),
-      for (final t in ref.watch(docsProvider('tickets')).valueOrNull ?? const <Doc>[])
+      for (final t in ref.watch(_editedTicketsProvider).valueOrNull ?? const <Doc>[])
         for (final h in (t.data['editHistory'] as List?) ?? const [])
           if (h is Map)
             _AuditItem(
@@ -617,3 +617,17 @@ class _AuditLogPageState extends ConsumerState<AuditLogPage> {
     );
   }
 }
+
+
+/// Only tickets that were edited at least once (not every ticket of the company).
+final _editedTicketsProvider = StreamProvider.autoDispose<List<Doc>>((ref) {
+  final t = ref.watch(selectedTenantProvider);
+  if (t == null) return Stream.value(const []);
+  return FirebaseFirestore.instance
+      .collection('stations')
+      .doc(t.tenantId)
+      .collection('tickets')
+      .where('editHistory', isNotEqualTo: null) // field exists = edited at least once
+      .snapshots()
+      .map((s) => [for (final d in s.docs) Doc(d.id, d.data())]);
+});
