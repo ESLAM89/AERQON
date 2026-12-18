@@ -129,7 +129,7 @@ const kModuleCollections = <String, List<String>>{
   'lab': ['concreteTests', 'mixDesigns', 'cubeReports'],
   'pumps': ['pumpBookings'],
   'intelligence': ['recommendations'],
-  'documents': ['documents'],
+  'documents': ['documents', 'documentBlobs'],
   'costing': ['dailyCosts'],
   'accounting': ['journal'],
   'batching': ['batches'],

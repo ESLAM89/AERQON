@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/archive/blob_store.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/data/write_util.dart';
 import '../../core/export/branding_provider.dart';
@@ -242,6 +243,27 @@ class DocumentsPage extends ConsumerStatefulWidget {
 
 class _DocumentsPageState extends ConsumerState<DocumentsPage> {
   String? _cat;
+  String? _opening;
+
+  Future<void> _open(Doc d) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (d.s('url').isNotEmpty) {
+      await launchUrl(Uri.parse(d.s('url')), mode: LaunchMode.externalApplication);
+      return;
+    }
+    setState(() => _opening = d.id);
+    try {
+      final chunks = d.n('chunks').toInt();
+      if (chunks <= 0) throw 'هذا الملف اتحفظ قبل تفعيل الأرشيف المجاني ومحتواه مش موجود';
+      final bytes = await BlobStore(ref.read(entityRepoProvider).tenantId, 'documentBlobs').get(d.id, chunks);
+      final where = await openBytes(d.s('name'), bytes, d.s('mime'));
+      if (where != null) messenger.showSnackBar(SnackBar(content: Text('اتحفظ في: $where')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('تعذر فتح الملف: $e'), backgroundColor: AppColors.danger));
+    } finally {
+      if (mounted) setState(() => _opening = null);
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final docs = ref.watch(docsProvider('documents')).valueOrNull ?? const <Doc>[];
@@ -268,8 +290,10 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               title: Text(d.s('name'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${d.s('category')} - ${dateStr(d.data['createdAt'])} - ${(d.n('size') / 1024).toStringAsFixed(0)} KB',
                   style: TextStyle(fontSize: 12, color: AppColors.muted)),
-              trailing: const Icon(Icons.open_in_new_rounded),
-              onTap: () => launchUrl(Uri.parse(d.s('url')), mode: LaunchMode.externalApplication),
+              trailing: _opening == d.id
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                  : const Icon(Icons.open_in_new_rounded),
+              onTap: _opening != null ? null : () => _open(d),
             ),
           ),
       ]),

@@ -243,3 +243,36 @@ test('concrete exchange with other plants: production records it, other stations
   await assertFails(setDoc(doc(as('mgrB'), `stations/${A}/concreteExchange/x`), { qty: 1 }));
   await assertFails(deleteDoc(m));
 });
+
+test('free-plan archive: members store files in chunks; written once; other companies see nothing', async () => {
+  const blob = doc(as('accA'), `stations/${A}/documentBlobs/f1_0`);
+  await assertSucceeds(setDoc(blob, { fileId: 'f1', i: 0, data: 'x', createdBy: 'accA' }));
+  await assertFails(setDoc(doc(as('accA'), `stations/${A}/documentBlobs/f2_0`), { fileId: 'f2', i: 0, data: 'x', createdBy: 'mgrA' }));
+  await assertFails(updateDoc(blob, { data: 'changed' }));
+  await assertSucceeds(getDoc(doc(as('accA'), `stations/${A}/documentBlobs/f1_0`)));
+  await assertFails(getDoc(doc(as('mgrB'), `stations/${A}/documentBlobs/f1_0`)));
+  await assertFails(deleteDoc(blob));
+});
+
+test('backups: only the owner makes and reads them', async () => {
+  const idx = { name: 'b.json.gz', chunks: 1, createdBy: 'mgrA' };
+  await assertSucceeds(setDoc(doc(as('mgrA'), `stations/${A}/backups/b1`), idx));
+  await assertSucceeds(setDoc(doc(as('mgrA'), `stations/${A}/backupBlobs/b1_0`), { data: 'x', createdBy: 'mgrA' }));
+  await assertSucceeds(getDoc(doc(as('mgrA'), `stations/${A}/backupBlobs/b1_0`)));
+  await assertFails(getDoc(doc(as('accA'), `stations/${A}/backups/b1`)));
+  await assertFails(getDoc(doc(as('accA'), `stations/${A}/backupBlobs/b1_0`)));
+  await assertFails(setDoc(doc(as('accA'), `stations/${A}/backups/b2`), { ...idx, createdBy: 'accA' }));
+  await assertFails(getDoc(doc(as('mgrB'), `stations/${A}/backups/b1`)));
+  await assertFails(updateDoc(doc(as('mgrA'), `stations/${A}/backups/b1`), { name: 'x' }));
+});
+
+test('app releases: everyone signed in reads, only the platform owner publishes', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'platformAdmins/dev'), { at: 1 });
+    await setDoc(doc(ctx.firestore(), 'appReleases/3'), { version: '0.3.0', build: 3 });
+  });
+  await assertSucceeds(getDoc(doc(as('exeA'), 'appReleases/3')));
+  await assertFails(getDoc(doc(anon(), 'appReleases/3')));
+  await assertFails(setDoc(doc(as('mgrA'), 'appReleases/4'), { version: '0.4.0', build: 4 }));
+  await assertSucceeds(setDoc(doc(as('dev'), 'appReleases/4'), { version: '0.4.0', build: 4 }));
+});

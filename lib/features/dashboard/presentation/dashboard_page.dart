@@ -11,6 +11,7 @@ import '../../../core/util/fmt.dart';
 import '../../../core/widgets/app_widgets.dart';
 import '../../auth/data/auth_repository.dart';
 import '../../operations/operations_repository.dart';
+import '../../updates/updates.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -32,6 +33,7 @@ class DashboardPage extends ConsumerWidget {
       tab: 0,
       actions: [IconButton(tooltip: 'كل التطبيقات', icon: const Icon(Icons.apps_rounded), onPressed: () => context.go('/apps'))],
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const UpdateBanner(),
         Container(
           padding: const EdgeInsets.all(18),
           margin: const EdgeInsets.only(bottom: 14),

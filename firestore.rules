@@ -68,7 +68,9 @@ service cloud.firestore {
         || (c == 'invoices' && feat(t, 'einvoice') && roleIn(t, ['reports']))
         || (c in ['settings', 'branches'] && isMember(t))
         || (c == 'attachments' && isMember(t))
-        || (c == 'documents' && roleIn(t, ['manager', 'generalManager', 'accountant', 'reports']))
+        || (c in ['documents', 'documentBlobs'] && roleIn(t, ['manager', 'generalManager', 'accountant', 'financeManager', 'auditor', 'reports']))
+        // dated backups carry every collection (salaries included): owners only
+        || (c in ['backups', 'backupBlobs'] && owner(t))
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodRead(t))
         || (c in ['concreteTests', 'mixDesigns', 'cubeReports'] && feat(t, 'qc')
@@ -101,6 +103,9 @@ service cloud.firestore {
                                  : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note'])))
         // any member may archive a file they exported (index entry only; the file is in Storage)
         || (c == 'documents' && isMember(t) && request.resource.data.createdBy == request.auth.uid)
+        // free plan: the archived file itself, in chunks; written once, never changed
+        || (c in ['documentBlobs'] && isMember(t) && resource == null && request.resource.data.createdBy == request.auth.uid)
+        || (c in ['backups', 'backupBlobs'] && owner(t) && resource == null && request.resource.data.createdBy == request.auth.uid)
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodWrite(t))
         || (c in ['concreteTests', 'mixDesigns', 'cubeReports'] && feat(t, 'qc')
@@ -140,6 +145,12 @@ service cloud.firestore {
 
     // Station documents: members read; only a first-time trial can be created by the app.
     // Changing plan / paidUntil / features / limits is done by the platform owner in the console.
+    // App releases shown on the in-app updates screen: everyone signed in reads, only the platform owner publishes.
+    match /appReleases/{id} {
+      allow read: if signedIn();
+      allow write: if platformAdmin();
+    }
+
     match /platformAdmins/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;

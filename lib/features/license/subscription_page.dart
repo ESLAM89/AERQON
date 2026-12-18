@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/backup/backup_service.dart';
 import '../../core/config/app_config.dart';
 import '../../core/data/write_util.dart';
 import '../../core/license/license.dart';
@@ -98,7 +97,7 @@ class _SubscriptionPageState extends ConsumerState<SubscriptionPage> {
         if (AppConfig.supportWhatsapp.isNotEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('أو تواصل واتساب: ${AppConfig.supportWhatsapp}', textAlign: TextAlign.center)),
         const SizedBox(height: 8),
         if (role?.isOwnerLevel ?? false)
-          POutlinedButton(onPressed: () => exportBackup(t.tenantId, t.stationName), child: const Text('تصدير نسخة احتياطية')),
+          POutlinedButton(onPressed: () => context.push('/backups'), child: const Text('النسخ الاحتياطية')),
         if (expired) ...[
           const SizedBox(height: 8),
           TextButton(onPressed: () => ref.read(authRepositoryProvider).signOut(), child: const Text('تسجيل الخروج')),

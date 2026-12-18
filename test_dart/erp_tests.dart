@@ -10,6 +10,7 @@ import 'package:aerqon/features/lab/domain/cube.dart';
 import 'package:aerqon/features/costing/domain/costing.dart';
 import 'package:aerqon/features/accounting/domain/ledger.dart';
 import 'package:aerqon/features/batching/domain/batch_report.dart';
+import 'package:aerqon/core/backup/backup_codec.dart';
 import 'package:aerqon/features/exchange/domain/exchange.dart';
 import 'package:aerqon/features/banking/domain/reconcile.dart';
 import 'package:aerqon/features/einvoice/domain/tax.dart';
@@ -313,6 +314,37 @@ Future<void> main() async {
     check('exchange: value from unit price', near(all.outValue, 20 * 1000 + 12 * 1100));
     final b = exchangeBalances(moves, {'A': 5});
     check('exchange: balances per plant, voided ignored', near(b['A']!, 29) && near(b['B']!, -6) && balanceWords(-6) == 'لهم عندنا');
+  }
+
+  // ---- backups: dated, compressed, dates survive a round trip; old (v1) files still restore ----
+  {
+    final when = DateTime(2026, 12, 18, 14, 5, 30);
+    final enc = encodeValue({'date': when, 'qty': 8, 'tags': ['a', when], 'note': '2026-12-01'},
+        isTimestamp: (_) => false, millisOf: (_) => 0);
+    final bytes = encodeBackup(station: 'محطة', tenantId: 't1', exportedAt: when, data: {
+      'tickets': {'k1': enc, 'k2': {'qty': 6}},
+      'treasury': {'t1': {'amount': 1000}},
+    });
+    check('backup: gzip file', bytes[0] == 0x1f && bytes[1] == 0x8b);
+    final b = decodeBackup(bytes);
+    final k1 = b.data['tickets']!['k1']!;
+    check('backup: header and counts', b.station == 'محطة' && b.tenantId == 't1' && b.exportedAt == when && b.total == 3 && b.counts['tickets'] == 2 && b.format == 2);
+    check('backup: dates come back as dates', k1['date'] == when && (k1['tags'] as List)[1] == when);
+    check('backup: plain strings stay strings', k1['note'] == '2026-12-01' && k1['qty'] == 8);
+    final v1 = Uint8List.fromList(utf8.encode(jsonEncode({
+      'app': 'AERQON', 'station': 'قديم', 'tenantId': 't1', 'exportedAt': '2026-11-01T10:00:00.000',
+      'tickets': {'k1': {'date': '2026-11-01T09:30:00.000', 'qty': 7, 'day': '2026-11-01'}},
+    })));
+    final o = decodeBackup(v1);
+    final ok = o.data['tickets']!['k1']!;
+    check('backup v1: old JSON still restores, ISO date-times become dates', o.format == 1 && ok['date'] == DateTime(2026, 11, 1, 9, 30) && ok['day'] == '2026-11-01' && o.total == 1);
+    var rejected = false;
+    try {
+      decodeBackup(Uint8List.fromList(utf8.encode('{"hello":1}')));
+    } catch (_) {
+      rejected = true;
+    }
+    check('backup: a non-AERQON file is rejected', rejected);
   }
 
   if (fails > 0) exit(1);

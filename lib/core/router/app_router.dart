@@ -21,7 +21,9 @@ import '../../features/hr/hr_pages.dart';
 import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
 import '../../features/home/apps_page.dart';
+import '../../features/company/backups_page.dart';
 import '../../features/platform/platform_admin.dart';
+import '../../features/updates/updates.dart';
 import '../../features/audit/change_requests.dart';
 import '../../features/notifications/notifications.dart';
 import '../../features/reports/daily_summary_page.dart';
@@ -94,6 +96,7 @@ const _moduleOf = {
   'batching': 'batching',
   'exchange': 'exchange',
   'audit-log': 'approvals',
+  'backups': 'company',
 };
 
 /// Keeps the branded splash on screen for a minimum time.
@@ -151,7 +154,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final parts = loc.split('/');
       final module = parts.length > 1 ? _moduleOf[parts[1]] : null;
       final lic = ref.read(licenseProvider);
-      if (!lic.active) return loc == '/subscription' ? null : '/subscription';
+      if (!lic.active) return const {'/subscription', '/updates', '/backups'}.contains(loc) ? null : '/subscription';
       if (module != null && !role.can(module)) return Routes.dashboard;
       if (module != null && !lic.has(kModuleFeature[module])) return '/subscription';
       return null;
@@ -201,6 +204,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/branches', () => const BranchesPage()),
       r('/documents', () => const DocumentsPage()),
       r('/subscription', () => const SubscriptionPage()),
+      r('/backups', () => const BackupsPage()),
+      r('/updates', () => const UpdatesPage()),
       r('/execution', () => const ProductionPage()),
       r('/customers', () => const CustomersPage()),
       rp('/customers/:id', (id) => CustomerDetailPage(id)),
