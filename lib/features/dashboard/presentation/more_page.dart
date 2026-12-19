@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../core/backup/backup_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/license/license.dart';
 import '../../../core/security/app_lock.dart';
@@ -72,9 +71,10 @@ class MorePage extends ConsumerWidget {
           tile(Icons.domain_rounded, 'بيانات الشركة والضرائب', () => context.push('/company'), sub: 'السجل التجاري، رقم التسجيل الضريبي، الفاتورة الإلكترونية'),
           tile(Icons.account_tree_rounded, 'الفروع', () => context.push('/branches'), color: AppColors.teal),
           tile(Icons.manage_accounts_rounded, 'المستخدمون والصلاحيات', () => context.push('/users'), color: AppColors.violet),
-          tile(Icons.cloud_download_rounded, 'نسخة احتياطية', () => exportBackup(tenant.tenantId, tenant.stationName), color: AppColors.success),
+          tile(Icons.backup_rounded, 'النسخ الاحتياطية', () => context.push('/backups'), color: AppColors.success, sub: 'اعمل نسخة بتاريخها، واسترجع أي نسخة'),
         ],
         tile(Icons.cloud_rounded, 'أرشيف المستندات السحابي', () => context.push('/documents'), color: AppColors.info),
+        tile(Icons.system_update_rounded, 'التحديثات', () => context.push('/updates'), color: AppColors.teal, sub: 'النسخة الحالية وآخر التحديثات'),
         if (ref.watch(isPlatformAdminProvider).valueOrNull == true)
           tile(Icons.developer_mode_rounded, 'لوحة المطور', () => context.push('/platform'), color: AppColors.violet, sub: 'تفعيل الباقات والتجربة وصلاحيات كل الشركات'),
         const SectionTitle('الأمان'),
@@ -100,6 +100,7 @@ class MorePage extends ConsumerWidget {
         tile(Icons.logout_rounded, 'تسجيل الخروج', () => ref.read(authRepositoryProvider).signOut(), color: AppColors.danger),
         const SizedBox(height: 8),
         Center(child: Text('${AppConfig.appName} - ${AppConfig.tagline}', style: TextStyle(fontSize: 11, color: AppColors.muted))),
+        Center(child: Text('الإصدار ${AppConfig.build}', style: TextStyle(fontSize: 11, color: AppColors.muted))),
       ]),
     );
   }

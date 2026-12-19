@@ -1,0 +1,72 @@
+# Builds the AERQON Windows installer on GitHub's Windows machines.
+# Run it from GitHub: Actions -> "Windows build" -> Run workflow.
+# The Firebase Web app id / key for Windows come from repository secrets
+# AERQON_WIN_APP_ID / AERQON_WIN_API_KEY while lib/firebase_options.dart
+# still holds the placeholders.
+name: Windows build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Firebase config for Windows
+        shell: pwsh
+        env:
+          WIN_APP_ID: ${{ secrets.AERQON_WIN_APP_ID }}
+          WIN_API_KEY: ${{ secrets.AERQON_WIN_API_KEY }}
+        run: |
+          $f = 'lib/firebase_options.dart'
+          $s = Get-Content $f -Raw
+          if ($s -match 'PASTE_WEB_APP_ID') {
+            if (-not $env:WIN_APP_ID -or -not $env:WIN_API_KEY) {
+              Write-Error "Add secrets AERQON_WIN_APP_ID and AERQON_WIN_API_KEY (or commit them in $f)."
+              exit 1
+            }
+            $s = $s -replace '1:592165278599:web:PASTE_WEB_APP_ID', $env:WIN_APP_ID
+            $s = $s -replace 'PASTE_WEB_API_KEY', $env:WIN_API_KEY
+            Set-Content $f $s -NoNewline
+          }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: ./installer/build_windows.ps1
+
+      - name: Version
+        id: v
+        shell: pwsh
+        run: |
+          $ver = (Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9.]+)').Matches[0].Groups[1].Value
+          "version=$ver" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AERQON-Windows-${{ steps.v.outputs.version }}
+          path: build/installer/*
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-${{ steps.v.outputs.version }}-${{ github.run_number }}
+          name: AERQON Windows ${{ steps.v.outputs.version }} (build ${{ github.run_number }})
+          target_commitish: ${{ github.sha }}
+          prerelease: true
+          files: build/installer/*

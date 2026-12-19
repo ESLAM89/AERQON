@@ -96,6 +96,10 @@ const _access = <String, Set<StationRole>>{
   'workOrders': {StationRole.execution, StationRole.operations},
   'stockCount': {StationRole.storekeeper, StationRole.accountant, StationRole.financeManager, StationRole.auditor},
   'dailySummary': {StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.reports},
+  'costing': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'accounting': {StationRole.accountant, StationRole.financeManager, StationRole.auditor},
+  'batching': {StationRole.execution, StationRole.operations, StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.reports},
+  'exchange': {StationRole.execution, StationRole.operations, StationRole.accountant, StationRole.financeManager, StationRole.auditor, StationRole.reports},
 };
 
 /// Per-person access set by the station manager or the platform developer, for the signed-in member.
@@ -125,7 +129,11 @@ const kModuleCollections = <String, List<String>>{
   'lab': ['concreteTests', 'mixDesigns', 'cubeReports'],
   'pumps': ['pumpBookings'],
   'intelligence': ['recommendations'],
-  'documents': ['documents'],
+  'documents': ['documents', 'documentBlobs'],
+  'costing': ['dailyCosts'],
+  'accounting': ['journal'],
+  'batching': ['batches'],
+  'exchange': ['partnerStations', 'concreteExchange'],
 };
 
 /// Modules a person can be granted or denied, with Arabic names (from the app catalog).
@@ -153,6 +161,10 @@ const kAssignableModules = <String, String>{
   'intelligence': 'التحليل واتخاذ القرار',
   'documents': 'أرشيف المستندات',
   'company': 'بيانات الشركة',
+  'costing': 'تكلفة المتر والتكلفة اليومية',
+  'accounting': 'الحسابات العامة (اليومية والأستاذ والميزانية)',
+  'batching': 'تقارير الخلاط (الباتشات)',
+  'exchange': 'تبادل الخرسانة مع المحطات',
 };
 
 List<String> collectionsOf(Iterable<String> modules) => [for (final m in modules) ...?kModuleCollections[m]];

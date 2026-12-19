@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -49,57 +50,77 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   Widget build(BuildContext context) => AuthShell(
-        child: Form(
-          key: _form,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('تسجيل الدخول', textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink)),
-            const SizedBox(height: 6),
-            Text('أهلاً بعودتك، سجّل دخولك للمتابعة', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
-            const SizedBox(height: 22),
-            TextFormField(
-              controller: _email,
-              keyboardType: TextInputType.emailAddress,
-              textDirection: TextDirection.ltr,
-              decoration: const InputDecoration(labelText: 'البريد الإلكتروني', prefixIcon: Icon(Icons.person_outline)),
-              validator: (v) {
-                final s = v?.trim() ?? '';
-                if (s.isEmpty) return 'أدخل البريد الإلكتروني';
-                return s.contains('@') ? null : 'صيغة البريد غير صحيحة';
-              },
-            ),
-            const SizedBox(height: 14),
-            TextFormField(
-              controller: _password,
-              obscureText: _obscure,
-              textDirection: TextDirection.ltr,
-              onFieldSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                labelText: 'كلمة المرور',
-                prefixIcon: const Icon(Icons.lock_outline),
-                suffixIcon: IconButton(
-                  icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                ),
+    child: Form(
+      key: _form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'تسجيل الدخول',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.ink),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            'أهلاً بعودتك، سجّل دخولك للمتابعة',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.muted),
+          ),
+          const SizedBox(height: 22),
+          TextFormField(
+            controller: _email,
+            keyboardType: TextInputType.emailAddress,
+            textDirection: TextDirection.ltr,
+            decoration: const InputDecoration(labelText: 'البريد الإلكتروني', prefixIcon: Icon(Icons.person_outline)),
+            validator: (v) {
+              final s = v?.trim() ?? '';
+              if (s.isEmpty) return 'أدخل البريد الإلكتروني';
+              return s.contains('@') ? null : 'صيغة البريد غير صحيحة';
+            },
+          ),
+          const SizedBox(height: 14),
+          TextFormField(
+            controller: _password,
+            obscureText: _obscure,
+            textDirection: TextDirection.ltr,
+            onFieldSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: 'كلمة المرور',
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(
+                icon: Icon(_obscure ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+                onPressed: () => setState(() => _obscure = !_obscure),
               ),
-              validator: (v) => (v == null || v.length < 6) ? 'كلمة المرور 6 أحرف على الأقل' : null,
             ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton(onPressed: () => context.push(Routes.forgot), child: const Text('نسيت كلمة المرور؟')),
+            validator: (v) => (v == null || v.length < 6) ? 'كلمة المرور 6 أحرف على الأقل' : null,
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(onPressed: () => context.push(Routes.forgot), child: const Text('نسيت كلمة المرور؟')),
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(_error!, style: const TextStyle(color: AppColors.danger)),
             ),
-            if (_error != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(_error!, style: const TextStyle(color: AppColors.danger))),
-            PFilledButton(
-              onPressed: _loading ? null : _submit,
-              child: _loading
-                  ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
-                  : const Text('دخول'),
-            ),
+          PFilledButton(
+            onPressed: _loading ? null : _submit,
+            child: _loading
+                ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))
+                : const Text('دخول'),
+          ),
+          if (_googleAvailable) ...[
             const SizedBox(height: 18),
-            const Row(children: [
-              Expanded(child: Divider()),
-              Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('أو', style: TextStyle(color: Colors.black45))),
-              Expanded(child: Divider()),
-            ]),
+            const Row(
+              children: [
+                Expanded(child: Divider()),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 12),
+                  child: Text('أو', style: TextStyle(color: Colors.black45)),
+                ),
+                Expanded(child: Divider()),
+              ],
+            ),
             const SizedBox(height: 18),
             PressScale(
               enabled: !_loading,
@@ -109,12 +130,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 label: const Text('المتابعة باستخدام Google'),
               ),
             ),
-            const SizedBox(height: 14),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          ],
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
               const Text('ليس لديك حساب؟'),
               TextButton(onPressed: () => context.push(Routes.signup), child: const Text('إنشاء حساب جديد')),
-            ]),
-          ]),
-        ),
-      );
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
+
+/// Google Sign-In has no Windows / Linux plugin: those builds sign in with email and password.
+bool get _googleAvailable =>
+    kIsWeb || defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS;

@@ -2,6 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/costing/costing_pages.dart';
+import '../../features/accounting/accounting_pages.dart';
+import '../../features/batching/batching_pages.dart';
+import '../../features/exchange/exchange_pages.dart';
 import '../../features/admin/users_page.dart';
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/auth/presentation/forgot_password_page.dart';
@@ -17,7 +21,9 @@ import '../../features/hr/hr_pages.dart';
 import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
 import '../../features/home/apps_page.dart';
+import '../../features/company/backups_page.dart';
 import '../../features/platform/platform_admin.dart';
+import '../../features/updates/updates.dart';
 import '../../features/audit/change_requests.dart';
 import '../../features/notifications/notifications.dart';
 import '../../features/reports/daily_summary_page.dart';
@@ -85,6 +91,12 @@ const _moduleOf = {
   'daily-summary': 'dailySummary',
   'work-orders': 'workOrders',
   'stock-count': 'stockCount',
+  'costing': 'costing',
+  'accounting': 'accounting',
+  'batching': 'batching',
+  'exchange': 'exchange',
+  'audit-log': 'approvals',
+  'backups': 'company',
 };
 
 /// Keeps the branded splash on screen for a minimum time.
@@ -142,7 +154,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final parts = loc.split('/');
       final module = parts.length > 1 ? _moduleOf[parts[1]] : null;
       final lic = ref.read(licenseProvider);
-      if (!lic.active) return loc == '/subscription' ? null : '/subscription';
+      if (!lic.active) return const {'/subscription', '/updates', '/backups'}.contains(loc) ? null : '/subscription';
       if (module != null && !role.can(module)) return Routes.dashboard;
       if (module != null && !lic.has(kModuleFeature[module])) return '/subscription';
       return null;
@@ -164,6 +176,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/notifications', () => const NotificationsPage()),
       r('/approvals', () => const ApprovalsPage()),
       r('/daily-summary', () => const DailySummaryPage()),
+      r('/costing/m3', () => const CostCalculatorPage()),
+      r('/costing/daily', () => const DailyCostPage()),
+      r('/audit-log', () => const AuditLogPage()),
+      r('/batching', () => const BatchingPage()),
+      r('/exchange', () => const ExchangePage()),
+      rp('/exchange/:id', (id) => ExchangeStatementPage(id)),
+      r('/accounting/journal', () => const AccountingPage(view: 0)),
+      r('/accounting/ledger', () => const AccountingPage(view: 1)),
+      r('/accounting/trial', () => const AccountingPage(view: 2)),
+      r('/accounting/income', () => const AccountingPage(view: 3)),
+      r('/accounting/balance', () => const AccountingPage(view: 4)),
       r('/work-orders', () => const WorkOrdersPage()),
       r('/work-orders/new', () => const WorkOrderPage()),
       rp('/work-orders/:id', (id) => WorkOrderPage(id: id)),
@@ -181,6 +204,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       r('/branches', () => const BranchesPage()),
       r('/documents', () => const DocumentsPage()),
       r('/subscription', () => const SubscriptionPage()),
+      r('/backups', () => const BackupsPage()),
+      r('/updates', () => const UpdatesPage()),
       r('/execution', () => const ProductionPage()),
       r('/customers', () => const CustomersPage()),
       rp('/customers/:id', (id) => CustomerDetailPage(id)),

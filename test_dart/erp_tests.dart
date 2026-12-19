@@ -7,6 +7,11 @@ import 'dart:typed_data';
 import 'package:aerqon/core/export/branded_pdf.dart';
 import 'package:aerqon/core/export/export_table.dart';
 import 'package:aerqon/features/lab/domain/cube.dart';
+import 'package:aerqon/features/costing/domain/costing.dart';
+import 'package:aerqon/features/accounting/domain/ledger.dart';
+import 'package:aerqon/features/batching/domain/batch_report.dart';
+import 'package:aerqon/core/backup/backup_codec.dart';
+import 'package:aerqon/features/exchange/domain/exchange.dart';
 import 'package:aerqon/features/banking/domain/reconcile.dart';
 import 'package:aerqon/features/einvoice/domain/tax.dart';
 
@@ -187,5 +192,160 @@ Future<void> main() async {
   File('/tmp/claude-0/-home-user-AERQON/a94c85d3-b615-5c15-b4fb-08e992f5a46d/scratchpad/cube.pdf').writeAsBytesSync(rep);
 
   print(fails == 0 ? 'ALL PASSED' : '$fails FAILED');
+  // ---------------- cost of 1 m3 (numbers from the "اسلام تكاليف" workbook)
+  final cm = CostModel.template();
+  check('sand 720kg/1.55 x 100 = 46.45', near(cm.mix[0].cost, 46.4516129, 1e-4));
+  check('gravel 1150kg/1.45 x 320 = 253.79', near(cm.mix[1].cost, 253.7931034, 1e-4));
+  check('cement 0.25t x 3850 = 962.5', near(cm.mix[3].cost, 962.5));
+  check('water 200kg x 75 = 15', near(cm.mix[4].cost, 15));
+  check('admixture 2kg/1.16 x 25 = 43.10', near(cm.mix[5].cost, 43.1034483, 1e-4));
+  check('materials per m3 = 1320.85', near(cm.materialsCost, 1320.8481646, 1e-4));
+  check('running cost = 386', near(cm.runningCost, 386));
+  check('price per m3 = 1856.85', near(cm.sellingPrice, 1856.8481646, 1e-4));
+  check('yield = 2322 / 2.4 / 1000 = 0.9675', near(cm.yieldM3, 0.9675));
+  check('cost model round trip', near(CostModel.from(cm.toMap()).sellingPrice, cm.sellingPrice));
+
+  // ---------------- daily average cost (sheet "1" of the daily workbook, 1-Apr-2021)
+  final day = DailyCost(
+    dieselPrice: 21.25,
+    mixers: [MixerRow(dieselL: 100, rent: 4200, trips: 8, m3: 72), MixerRow(dieselL: 50, rent: 4200, trips: 5, m3: 45), MixerRow(dieselL: 50, rent: 4200, trips: 5, m3: 45)],
+    pumps: [PumpRow(name: 'مضخه 47', dieselL: 100, m3: 162, rent: 16000)],
+    equipment: [EquipRow(name: 'لودر', dieselL: 100), EquipRow(name: 'خدمات', dieselL: 60), EquipRow(name: 'مولد', dieselL: 500)],
+    monthly: [CostItem('رواتب', 230000), CostItem('ارض', 180000), CostItem('سكن', 14000), CostItem('مكتب', 8000), CostItem('صيانة', 25000), CostItem('سيارة', 35000)],
+    daily: [CostItem('تربات', 18), CostItem('نثريات', 3000)],
+    materials: [MaterialRow(price: 385, qty: 67.31), MaterialRow(price: 385, qty: 61.77), MaterialRow(price: 80, qty: 77.22), MaterialRow(price: 18, qty: 490), MaterialRow(price: 3850, qty: 56.7), MaterialRow(price: 70, qty: 48.6)],
+    sales: [SaleRow(customer: 'ابراهيم جمال', qty: 162, price: 2400)],
+  );
+  check('mixers cost 16850 / 162 = 104.01', near(day.mixersCost, 16850) && near(day.mixersPerM3, 104.0123457, 1e-4));
+  check('pump cost 18125 / 162 = 111.88', near(day.pumpsCost, 18125) && near(day.pumpsPerM3, 111.8827160, 1e-4));
+  check('other costs 33443', near(day.otherCost, 33443, 1e-6));
+  check('materials 286390.4', near(day.materialsCost, 286390.4, 1e-6));
+  check('cost per m3 2190.18', near(day.costPerM3, 2190.1753086, 1e-4));
+  check('sales 388800, net profit 33991.6', near(day.salesValue, 388800) && near(day.netProfit, 33991.6, 1e-6));
+  check('daily round trip', near(DailyCost.from(day.toMap()).netProfit, day.netProfit));
+
+  // ---- accounting: journal -> trial balance -> income statement -> balance sheet
+  {
+    final d1 = DateTime(2026, 11, 5), d2 = DateTime(2026, 12, 2);
+    final src = AccSources(
+      treasuryOpening: 10000,
+      customers: [{'_id': 'c1', 'name': 'أحمد', 'openingBalance': 2000}],
+      suppliers: [{'_id': 's1', 'name': 'أسمنت', 'openingBalance': 1000}],
+      purchases: [{'_id': 'p1', 'supplierName': 'أسمنت', 'materialId': 'cem', 'qty': 10, 'unitPrice': 100, 'net': 1000, 'vat': 140, 'total': 1140, 'date': d1}],
+      tickets: [{'_id': 't1', 'ticketNo': '1', 'customerName': 'أحمد', 'qty': 8, 'unitPrice': 500, 'createdAt': d2}],
+      materialIssues: [{'_id': 'm1', 'materialId': 'cem', 'qty': 4, 'source': 'production', 'date': d2}],
+      customerPayments: [{'_id': 'cp', 'customerName': 'أحمد', 'amount': 3000, 'method': 'cash', 'date': d2}],
+      supplierPayments: [{'_id': 'sp', 'supplierName': 'أسمنت', 'amount': 500, 'method': 'cheque', 'date': d2}],
+      treasury: [
+        {'_id': 'x1', 'type': 'in', 'amount': 3000, 'refType': 'customerPayments', 'date': d2}, // already posted by the payment
+        {'_id': 'x2', 'type': 'out', 'amount': 700, 'statement': 'سولار', 'refType': 'fuel', 'date': d2},
+        {'_id': 'x3', 'type': 'out', 'amount': 2000, 'refType': 'transfer', 'date': d2},
+        {'_id': 'x4', 'type': 'out', 'amount': 50, 'voided': true, 'date': d2},
+        {'_id': 'x5', 'type': 'out', 'amount': 300, 'account': '5400', 'date': d2},
+      ],
+      bankTx: [{'_id': 'b1', 'type': 'in', 'amount': 2000, 'refType': 'transfer', 'date': d2}],
+      manual: [
+        {'_id': 'j1', 'memo': 'إهلاك', 'date': d2, 'lines': [{'account': '5290', 'debit': 100}, {'account': '1700', 'credit': 100}]},
+      ],
+    );
+    final j = buildJournal(src);
+    check('every journal entry is balanced', j.every((e) => e.balanced));
+    check('treasury rows of payments are not doubled', j.where((e) => e.source == 'treasury').length == 3);
+    final tb = trialBalance(j);
+    final dr = tb.fold<double>(0, (a, r) => a + r.closeDr), cr = tb.fold<double>(0, (a, r) => a + r.closeCr);
+    check('trial balance: debit = credit', near(dr, cr, 0.001));
+    final cash = ledgerOf(j, '1100');
+    check('cash ledger = 10000 + 3000 - 700 - 2000 - 300', near(cash.closing, 10000));
+    check('transfer clearing nets to zero', near(ledgerOf(j, '1900').closing, 0));
+    check('customer balance = 2000 + 4000 - 3000', near(ledgerOf(j, '1300').closing, 3000));
+    check('supplier balance = 1000 + 1140 - 500', near(ledgerOf(j, '2100').closing, 1640));
+    check('stock = 1000 - 4 x 100', near(ledgerOf(j, '1400').closing, 600));
+    final inc = incomeStatement(j, from: DateTime(2026, 12, 1), to: DateTime(2027, 1, 1));
+    check('income: sales 4000, cogs 400', near(inc.totalRevenue, 4000) && near(inc.cogs, 400));
+    check('income: net = 4000 - 400 - 700 - 300 - 100', near(inc.netProfit, 2500));
+    final bs = balanceSheet(j);
+    check('balance sheet balances', bs.balanced);
+    check('retained earnings = net profit', near(bs.retained, 2500));
+    final nov = ledgerOf(j, '1400', from: DateTime(2026, 12, 1));
+    check('ledger opening carries earlier movements', near(nov.opening, 1000) && near(nov.closing, 600));
+  }
+
+  // ---- batching plant report import
+  {
+    final en = parseBatchReport([
+      ['PLANT 1 - Production report'],
+      ['Batch No', 'Date', 'Time', 'Ticket', 'Customer', 'Recipe', 'Volume m3', 'Truck', 'Cement kg', 'Sand kg', 'Water L'],
+      ['101', '03/12/2026', '07:15:20', 'T-55', 'Ahmed', 'C30', '8', 'ABC 123', '2800', '5600', '1400'],
+      ['102', '03/12/2026', '07:42:05', 'T-56', 'Ahmed', 'C30', '7.5', 'ABC 124', '2625', '5250', ''],
+      ['', '', '', '', '', '', '', '', '', '', ''],
+      ['Total', '', '', '', '', '', '15.5', '', '5425', '10850', '1400'],
+    ]);
+    check('batch report: rows read, total line skipped', en.rows.length == 2 && en.skipped == 1);
+    check('batch report: real loading time', en.rows.first.time == DateTime(2026, 12, 3, 7, 15, 20));
+    check('batch report: fields', en.rows[1].batchNo == '102' && en.rows[1].ticketNo == 'T-56' && en.rows[1].recipe == 'C30' && near(en.rows[1].qty, 7.5) && en.rows[1].truck == 'ABC 124');
+    check('batch report: materials detected', near(en.rows.first.materials['Cement kg'] ?? 0, 2800) && !en.rows[1].materials.containsKey('Water L'));
+    check('batch report: stable key', en.rows.first.key == parseBatchReport([
+      ['Batch No', 'Date', 'Time', 'Ticket', 'Recipe', 'Volume m3'],
+      ['101', '2026-12-03', '07:15:20', 'T-55', 'C30', '8'],
+    ]).rows.first.key);
+    final ar = parseBatchReport([
+      ['رقم الباتش', 'وقت التحميل', 'العميل', 'الخلطة', 'الكمية م3', 'السائق', 'أسمنت', 'رمل'],
+      ['5', '2026-12-03 9:05 PM', 'شركة النيل', 'C25', '٦', 'محمود', '2100', '4200'],
+    ]);
+    check('batch report (Arabic): datetime + Arabic digits', ar.rows.length == 1 && ar.rows.first.time == DateTime(2026, 12, 3, 21, 5) && near(ar.rows.first.qty, 6) && ar.rows.first.driver == 'محمود');
+    check('batch report (Arabic): customer and materials', ar.rows.first.customer == 'شركة النيل' && ar.rows.first.materials.length == 2);
+  }
+
+  // ---- concrete exchanged with other plants ----
+  {
+    XMove mv(String id, String dir, double q, DateTime d, {String p = 'A', double price = 0, bool voided = false}) =>
+        XMove(id, {'direction': dir, 'qty': q, 'date': d, 'partnerId': p, 'unitPrice': price, if (voided) 'voided': true});
+    final moves = [
+      mv('1', 'out', 20, DateTime(2026, 11, 20), price: 1000),
+      mv('2', 'in', 8, DateTime(2026, 12, 2)),
+      mv('3', 'out', 12, DateTime(2026, 12, 5), price: 1100),
+      mv('4', 'in', 50, DateTime(2026, 12, 6), voided: true),
+      mv('5', 'in', 6, DateTime(2026, 12, 7), p: 'B'),
+    ];
+    final all = exchangeStatement(moves, 'A', opening: 5);
+    check('exchange: balance = opening + out - in', near(all.closing, 29) && all.rows.length == 3 && near(all.rows.last.balance, 29));
+    final dec = exchangeStatement(moves, 'A', opening: 5, from: DateTime(2026, 12), to: DateTime(2027));
+    check('exchange: period opening carries earlier moves', near(dec.opening, 25) && near(dec.out, 12) && near(dec.inn, 8) && near(dec.closing, 29));
+    check('exchange: value from unit price', near(all.outValue, 20 * 1000 + 12 * 1100));
+    final b = exchangeBalances(moves, {'A': 5});
+    check('exchange: balances per plant, voided ignored', near(b['A']!, 29) && near(b['B']!, -6) && balanceWords(-6) == 'لهم عندنا');
+  }
+
+  // ---- backups: dated, compressed, dates survive a round trip; old (v1) files still restore ----
+  {
+    final when = DateTime(2026, 12, 18, 14, 5, 30);
+    final enc = encodeValue({'date': when, 'qty': 8, 'tags': ['a', when], 'note': '2026-12-01'},
+        isTimestamp: (_) => false, millisOf: (_) => 0);
+    final bytes = encodeBackup(station: 'محطة', tenantId: 't1', exportedAt: when, data: {
+      'tickets': {'k1': enc, 'k2': {'qty': 6}},
+      'treasury': {'t1': {'amount': 1000}},
+    });
+    check('backup: gzip file', bytes[0] == 0x1f && bytes[1] == 0x8b);
+    final b = decodeBackup(bytes);
+    final k1 = b.data['tickets']!['k1']!;
+    check('backup: header and counts', b.station == 'محطة' && b.tenantId == 't1' && b.exportedAt == when && b.total == 3 && b.counts['tickets'] == 2 && b.format == 2);
+    check('backup: dates come back as dates', k1['date'] == when && (k1['tags'] as List)[1] == when);
+    check('backup: plain strings stay strings', k1['note'] == '2026-12-01' && k1['qty'] == 8);
+    final v1 = Uint8List.fromList(utf8.encode(jsonEncode({
+      'app': 'AERQON', 'station': 'قديم', 'tenantId': 't1', 'exportedAt': '2026-11-01T10:00:00.000',
+      'tickets': {'k1': {'date': '2026-11-01T09:30:00.000', 'qty': 7, 'day': '2026-11-01'}},
+    })));
+    final o = decodeBackup(v1);
+    final ok = o.data['tickets']!['k1']!;
+    check('backup v1: old JSON still restores, ISO date-times become dates', o.format == 1 && ok['date'] == DateTime(2026, 11, 1, 9, 30) && ok['day'] == '2026-11-01' && o.total == 1);
+    var rejected = false;
+    try {
+      decodeBackup(Uint8List.fromList(utf8.encode('{"hello":1}')));
+    } catch (_) {
+      rejected = true;
+    }
+    check('backup: a non-AERQON file is rejected', rejected);
+  }
+
   if (fails > 0) exit(1);
 }

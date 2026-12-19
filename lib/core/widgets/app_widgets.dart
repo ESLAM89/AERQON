@@ -5,12 +5,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../features/auth/data/auth_repository.dart';
 import '../../features/notifications/notifications.dart';
-import '../data/entity_repo.dart';
 import '../data/sync_status.dart';
 import '../license/license.dart';
 import '../config/app_config.dart';
 import '../modules/catalog.dart';
-import '../tenant/branch_scope.dart';
 import '../theme/app_colors.dart';
 import '../util/fmt.dart';
 
@@ -28,15 +26,21 @@ class AerqonLogo extends StatelessWidget {
     return FittedBox(
       fit: BoxFit.scaleDown,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.change_history_rounded, size: 44 * scale, color: AppColors.gold),
-        SizedBox(height: 2 * scale),
+        Image.asset(kBrandMark, width: 64 * scale, filterQuality: FilterQuality.medium),
+        SizedBox(height: 8 * scale),
         Text('AERQON', style: TextStyle(color: fg, fontSize: 28 * scale, fontWeight: FontWeight.w900, letterSpacing: 5, height: 1.1)),
+        Container(width: 22 * scale, height: 2.5 * scale, margin: EdgeInsets.symmetric(vertical: 5 * scale), color: kBrandOrange),
         Text('READY MIX ERP',
             style: TextStyle(color: fg.withValues(alpha: .7), fontSize: 10 * scale, fontWeight: FontWeight.w600, letterSpacing: 2)),
       ]),
     );
   }
 }
+
+/// New AERQON brand (same as the launcher icon).
+const kBrandMark = 'assets/images/brand_mark.png';
+const kBrandDark = Color(0xFF161417);
+const kBrandOrange = Color(0xFFF26A21);
 
 /// Small square brand mark used in headers and the sidebar.
 class BrandMark extends StatelessWidget {
@@ -46,11 +50,9 @@ class BrandMark extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: size,
         height: size,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [AppColors.primary, Color(0xFF2B5788)]),
-          borderRadius: BorderRadius.circular(size * .28),
-        ),
-        child: Icon(Icons.change_history_rounded, color: AppColors.gold, size: size * .6),
+        padding: EdgeInsets.all(size * .16),
+        decoration: BoxDecoration(color: kBrandDark, borderRadius: BorderRadius.circular(size * .28)),
+        child: Image.asset(kBrandMark, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
       );
 }
 
@@ -124,22 +126,34 @@ class SyncBadge extends ConsumerWidget {
   }
 }
 
-/// Branch selector chip (shown when the company has branches and the multi-branch feature).
+/// Station/branch switcher: the main company and its independent branches are separate stations,
+/// each with its own data. Shown when the user can enter more than one station of the same company.
 class BranchSwitcher extends ConsumerWidget {
   const BranchSwitcher({super.key, this.dense = false});
   final bool dense;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lic = ref.watch(licenseProvider);
-    final branches = ref.watch(branchListProvider);
-    if (branches.isEmpty || !lic.has('multiBranch')) return const SizedBox.shrink();
-    final cur = ref.watch(selectedBranchProvider);
-    return PopupMenuButton<BranchRef>(
+    final t = ref.watch(selectedTenantProvider);
+    if (t == null) return const SizedBox.shrink();
+    final root = t.parentId.isNotEmpty ? t.parentId : t.tenantId;
+    final group = [
+      for (final m in ref.watch(membershipsProvider).valueOrNull ?? const [])
+        if (m.canEnter && (m.tenantId == root || m.parentId == root)) m,
+    ];
+    if (group.length < 2) return const SizedBox.shrink();
+    return PopupMenuButton<String>(
       tooltip: 'الفرع',
-      onSelected: (b) => ref.read(selectedBranchProvider.notifier).select(b.id.isEmpty ? null : b),
+      onSelected: (id) {
+        final m = group.firstWhere((e) => e.tenantId == id);
+        if (m.tenantId != t.tenantId) ref.read(selectedTenantProvider.notifier).state = m;
+      },
       itemBuilder: (_) => [
-        const PopupMenuItem(value: BranchRef('', ''), child: Text('كل الفروع (مجمّع)')),
-        for (final b in branches) PopupMenuItem(value: b, child: Text(b.name)),
+        for (final m in group)
+          PopupMenuItem(
+            value: m.tenantId,
+            child: Text('${m.isIndependentBranch ? 'فرع: ' : 'الرئيسية: '}${m.stationName}',
+                style: TextStyle(fontWeight: m.tenantId == t.tenantId ? FontWeight.w800 : FontWeight.w400)),
+          ),
       ],
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 10, vertical: dense ? 4 : 7),
@@ -149,7 +163,7 @@ class BranchSwitcher extends ConsumerWidget {
           const SizedBox(width: 6),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 120),
-            child: Text(cur?.name ?? 'كل الفروع',
+            child: Text(t.stationName,
                 overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.ink)),
           ),
           Icon(Icons.expand_more_rounded, size: 18, color: AppColors.muted),
@@ -395,10 +409,17 @@ class _DateFieldState extends State<DateField> {
 Future<T?> showSheet<T>(BuildContext context, Widget child) => showModalBottomSheet<T>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       constraints: const BoxConstraints(maxWidth: 640),
-      builder: (_) => Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, MediaQuery.of(context).viewInsets.bottom + 16),
-        child: SingleChildScrollView(child: child),
+      // the sheet's own context: it rebuilds when the keyboard opens, so the form lifts above it and
+      // every field stays reachable by scrolling
+      builder: (sheet) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+          child: child,
+        ),
       ),
     );
 
@@ -664,5 +685,32 @@ class AuthShell extends StatelessWidget {
               Positioned.fill(top: 205, child: card),
             ]),
     );
+  }
+}
+
+
+/// "‹  شهر 12 / 2026  ›" — moves a month at a time; used by every screen that reads one month.
+class MonthSwitcher extends StatelessWidget {
+  const MonthSwitcher({super.key, required this.month, required this.onChanged, this.label});
+  final DateTime month;
+  final ValueChanged<DateTime> onChanged;
+  final String? label;
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final isCurrent = month.year == now.year && month.month == now.month;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      IconButton(
+        tooltip: 'الشهر اللي قبله',
+        onPressed: () => onChanged(DateTime(month.year, month.month - 1)),
+        icon: const Icon(Icons.chevron_right_rounded),
+      ),
+      Text(label ?? 'شهر ${month.month} / ${month.year}', style: const TextStyle(fontWeight: FontWeight.w800)),
+      IconButton(
+        tooltip: 'الشهر اللي بعده',
+        onPressed: isCurrent ? null : () => onChanged(DateTime(month.year, month.month + 1)),
+        icon: const Icon(Icons.chevron_left_rounded),
+      ),
+    ]);
   }
 }

@@ -36,6 +36,7 @@ class InvoicesPage extends ConsumerStatefulWidget {
 class _InvoicesPageState extends ConsumerState<InvoicesPage> {
   late int _tab = widget.etaFocus ? 3 : 0;
   String _q = '';
+  DateTime _m = DateTime(DateTime.now().year, DateTime.now().month);
 
   static final _tabs = <(String, bool Function(Doc))>[
     ('الكل', (_) => true),
@@ -47,19 +48,19 @@ class _InvoicesPageState extends ConsumerState<InvoicesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(docsProvider('invoices')).valueOrNull ?? const <Doc>[];
+    // one month at a time (only that month is downloaded)
+    final all = ref.watch(rangeDocsProvider(monthRange('invoices', _m))).valueOrNull ?? const <Doc>[];
     final list = all
         .where(_tabs[_tab].$2)
         .where((d) => _q.isEmpty || '${d.s('number')} ${d.s('customerName')}'.contains(_q))
         .toList()
       ..sort((a, b) => (b.d('date') ?? DateTime(2000)).compareTo(a.d('date') ?? DateTime(2000)));
     final issued = all.where((d) => d.s('status') == 'issued').toList();
-    final month = DateTime.now();
-    final monthIssued = issued.where((d) => sameMonth(d.d('date'), month)).toList();
+    final monthIssued = issued;
     final company = ref.watch(companyProvider)?.s('legalName') ?? '';
 
     ExportTable table() => ExportTable(
-          title: 'فواتير المبيعات',
+          title: 'فواتير المبيعات - شهر ${_m.month}/${_m.year}',
           company: company,
           subtitle: _tabs[_tab].$1,
           columns: const [
@@ -93,11 +94,11 @@ class _InvoicesPageState extends ConsumerState<InvoicesPage> {
           KpiTile('مبيعات الشهر', money(monthIssued.fold<double>(0, (a, d) => a + _total(d))), 'ج.م', Icons.receipt_long_rounded,
               AppColors.primaryBright, AppColors.blueTint, sub: '${monthIssued.length} مستند'),
           KpiTile('ضريبة القيمة المضافة', money(monthIssued.fold<double>(0, (a, d) => a + _vat(d))), 'ج.م', Icons.percent_rounded,
-              AppColors.pink, AppColors.redTint, sub: 'هذا الشهر'),
+              AppColors.pink, AppColors.redTint, sub: 'الشهر ده'),
           KpiTile('بانتظار الإرسال', '${issued.where((d) => _eta(d) == 'none' || _eta(d) == 'invalid').length}', 'مستند',
               Icons.cloud_upload_rounded, AppColors.warning, AppColors.orangeTint, sub: 'لمنظومة الضرائب'),
         ]),
-        const SizedBox(height: 10),
+        MonthSwitcher(month: _m, onChanged: (m) => setState(() => _m = m)),
         TextField(
           onChanged: (v) => setState(() => _q = v.trim()),
           decoration: const InputDecoration(hintText: 'ابحث برقم الفاتورة أو العميل...', prefixIcon: Icon(Icons.search_rounded)),

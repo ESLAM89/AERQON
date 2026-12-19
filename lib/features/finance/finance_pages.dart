@@ -8,6 +8,7 @@ import '../../core/data/defs.dart';
 import '../../core/data/entity_page.dart';
 import '../../core/attachments/attachments.dart';
 import '../audit/change_requests.dart';
+import '../accounting/domain/ledger.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/export/export_service.dart';
 import '../../core/export/export_table.dart';
@@ -84,14 +85,37 @@ class _Ledger extends ConsumerWidget {
     final tiles = <Widget>[];
     for (final r in sorted) {
       run += r.debit - r.credit;
+      final src = r.source?.$2;
+      final voided = src?.data['voided'] == true;
+      final edits = (src?.data['editHistory'] as List?) ?? const [];
+      final by = src?.s('createdByName') ?? '';
+      final lastEdit = edits.isEmpty ? null : edits.last as Map;
       tiles.add(Panel(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
         child: ListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
-          title: Text(r.label, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(dateStr(r.date)),
-          onLongPress: r.source == null ? null : () => requestEdit(context, ref, r.source!.$1, r.source!.$2),
+          title: Text(voided ? '${r.label} (محذوفة)' : r.label,
+              style: TextStyle(fontWeight: FontWeight.w700, decoration: voided ? TextDecoration.lineThrough : null)),
+          subtitle: Text([
+            dateStr(r.date),
+            if (by.isNotEmpty) 'بواسطة $by',
+            if (lastEdit != null) '${voided ? 'حذفها' : 'عدّلها'} ${lastEdit['byName'] ?? ''}',
+          ].join(' - ')),
+          onLongPress: r.source == null || voided ? null : () => requestEdit(context, ref, r.source!.$1, r.source!.$2),
+          leading: r.source == null || voided
+              ? null
+              : PopupMenuButton<int>(
+                  tooltip: 'تعديل / حذف',
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onSelected: (v) => v == 0
+                      ? requestEdit(context, ref, r.source!.$1, r.source!.$2)
+                      : requestVoid(context, ref, r.source!.$1, r.source!.$2),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(value: 0, child: ListTile(dense: true, leading: Icon(Icons.edit_rounded), title: Text('تعديل'))),
+                    PopupMenuItem(value: 1, child: ListTile(dense: true, leading: Icon(Icons.delete_outline_rounded, color: AppColors.danger), title: Text('حذف'))),
+                  ],
+                ),
           trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(r.debit > 0 ? '+ ${money(r.debit)}' : '- ${money(r.credit)}',
                 style: TextStyle(fontWeight: FontWeight.w800, color: r.debit > 0 ? AppColors.warning : AppColors.success)),
@@ -156,7 +180,7 @@ class CustomerDetailPage extends ConsumerWidget {
           _Sum('المتبقي', money(opening + sales - paid), AppColors.danger),
         ]),
         Panel(child: Text('الكميات: ${money(qty)} م³ في ${tickets.length} بون${c.s('project').isEmpty ? '' : ' - ${c.s('project')}'}')),
-        SectionTitle('كشف الحساب', trailing: Text('اضغط مطولاً على حركة لتعديلها', style: TextStyle(fontSize: 11, color: AppColors.muted))),
+        SectionTitle('كشف الحساب', trailing: Text('⋮ للتعديل أو الحذف (بعد الاعتماد)', style: TextStyle(fontSize: 11, color: AppColors.muted))),
         _Ledger(opening, rows),
       ]),
     );
@@ -259,7 +283,7 @@ class SupplierDetailPage extends ConsumerWidget {
       for (final b in buys)
         LedgerRow(b.d('date') ?? DateTime.now(),
             '${b.s('materialName')} - ${money(b.n('qty'))} ${b.s('unit')} × ${money(b.n('unitPrice'))}${b.n('vat') > 0 ? ' + ض.ق.م ${money(b.n('vat'))}' : ''}',
-            b.n('total'), 0),
+            b.n('total'), 0, source: ('purchases', b)),
       for (final p in pays)
         LedgerRow(p.d('date') ?? DateTime.now(), 'سداد ${_methodAr(p.s('method'))}', 0, p.n('amount'), source: ('supplierPayments', p)),
     ];
@@ -273,7 +297,7 @@ class SupplierDetailPage extends ConsumerWidget {
       bottom: Row(children: [
         Expanded(
             child: PFilledButton(
-                onPressed: () => showSheet(context, _PurchaseSheet(supplier: s)), child: const Text('+ توريد'))),
+                onPressed: () => showSheet(context, PurchaseSheet(supplier: s)), child: const Text('+ توريد'))),
         const SizedBox(width: 10),
         Expanded(
             child: POutlinedButton(
@@ -288,21 +312,23 @@ class SupplierDetailPage extends ConsumerWidget {
           const SizedBox(width: 10),
           _Sum('المتبقي له', money(opening + total - paid), AppColors.danger),
         ]),
-        SectionTitle('كشف الحساب', trailing: Text('اضغط مطولاً على حركة لتعديلها', style: TextStyle(fontSize: 11, color: AppColors.muted))),
+        SectionTitle('كشف الحساب', trailing: Text('⋮ للتعديل أو الحذف (بعد الاعتماد)', style: TextStyle(fontSize: 11, color: AppColors.muted))),
         _Ledger(opening, rows),
       ]),
     );
   }
 }
 
-class _PurchaseSheet extends ConsumerStatefulWidget {
-  const _PurchaseSheet({required this.supplier});
-  final Doc supplier;
+/// Supply (purchase) receipt: weighbridge weights, delivery-ticket photo, adds to the stock balance.
+/// Opened from a supplier's page (supplier fixed) or from the warehouse (supplier chosen here).
+class PurchaseSheet extends ConsumerStatefulWidget {
+  const PurchaseSheet({super.key, this.supplier});
+  final Doc? supplier;
   @override
-  ConsumerState<_PurchaseSheet> createState() => _PurchaseSheetState();
+  ConsumerState<PurchaseSheet> createState() => PurchaseSheetState();
 }
 
-class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
+class PurchaseSheetState extends ConsumerState<PurchaseSheet> {
   final _qty = TextEditingController();
   final _price = TextEditingController();
   final _invNo = TextEditingController();
@@ -312,6 +338,7 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
   final _gross = TextEditingController();
   final _notes = TextEditingController();
   String? _mat;
+  String? _sup;
   double _vat = 14;
   bool _scale = true; // weighed on the weighbridge
   DateTime _date = DateTime.now();
@@ -335,11 +362,12 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
     if (unit == 'كجم') _qty.text = _netKg.toStringAsFixed(0);
   }
 
-  Future<void> _save(List<Doc> mats) async {
+  Future<void> _save(List<Doc> mats, List<Doc> sups) async {
     if (_scale && _netKg <= 0) throw 'الوزن المحمّل لازم يكون أكبر من الوزن الفارغ';
+    final supplier = widget.supplier ?? sups.firstWhere((x) => x.id == _sup);
     final repo = ref.read(entityRepoProvider);
     final id = await repo.addPurchase(
-      supplier: widget.supplier,
+      supplier: supplier,
       material: mats.firstWhere((m) => m.id == _mat),
       qty: parseNum(_qty.text)!,
       unitPrice: parseNum(_price.text)!,
@@ -361,6 +389,7 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
   @override
   Widget build(BuildContext context) {
     final mats = ref.watch(docsProvider('materials')).valueOrNull ?? const <Doc>[];
+    final sups = widget.supplier == null ? (ref.watch(docsProvider('suppliers')).valueOrNull ?? const <Doc>[]) : const <Doc>[];
     final mat = mats.where((m) => m.id == _mat).firstOrNull;
     final net = (parseNum(_qty.text) ?? 0) * (parseNum(_price.text) ?? 0);
     final total = net * (1 + _vat / 100);
@@ -374,9 +403,21 @@ class _PurchaseSheetState extends ConsumerState<_PurchaseSheet> {
           ),
         );
     return SheetForm(
-      title: 'توريد من ${widget.supplier.s('name')}',
-      onSave: () => _save(mats),
+      title: widget.supplier == null ? 'توريد خامة للمخزن' : 'توريد من ${widget.supplier!.s('name')}',
+      onSave: () => _save(mats, sups),
       children: [
+        if (widget.supplier == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: DropdownButtonFormField<String>(
+              initialValue: _sup,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'المورد'),
+              items: [for (final x in sups) DropdownMenuItem(value: x.id, child: Text(x.s('name')))],
+              onChanged: (v) => setState(() => _sup = v),
+              validator: (v) => v == null ? 'اختر المورد (أضفه من شاشة الموردين أولاً)' : null,
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: DropdownButtonFormField<String>(
@@ -460,30 +501,65 @@ class TreasuryPage extends ConsumerStatefulWidget {
 
 class _TreasuryPageState extends ConsumerState<TreasuryPage> {
   DateTime _day = DateTime.now();
+  int _period = 0; // 0 day, 1 week (Saturday to Friday), 2 month
+
+  /// First day and the day after the last day of the selected period.
+  (DateTime, DateTime) get _range {
+    final d = DateTime(_day.year, _day.month, _day.day);
+    switch (_period) {
+      case 1:
+        final start = d.subtract(Duration(days: (d.weekday - DateTime.saturday) % 7));
+        return (start, start.add(const Duration(days: 7)));
+      case 2:
+        return (DateTime(d.year, d.month), DateTime(d.year, d.month + 1));
+      default:
+        return (d, d.add(const Duration(days: 1)));
+    }
+  }
+
+  String get _periodLabel {
+    final (a, b) = _range;
+    return switch (_period) {
+      1 => 'من ${dateStr(a)} إلى ${dateStr(b.subtract(const Duration(days: 1)))}',
+      2 => 'شهر ${a.month}/${a.year}',
+      _ => dateStr(a),
+    };
+  }
+
+  void _shift(int dir) => setState(() {
+        _day = switch (_period) {
+          1 => _day.add(Duration(days: 7 * dir)),
+          2 => DateTime(_day.year, _day.month + dir, 1),
+          _ => _day.add(Duration(days: dir)),
+        };
+      });
 
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(docsProvider('treasury')).valueOrNull ?? const <Doc>[];
+    final (from, to) = _range;
+    // only the chosen period, plus the movements after it (to rebuild "balance after each movement");
+    // for the current day / week / month that second list is empty
+    final today = ref.watch(rangeDocsProvider(('treasury', from.millisecondsSinceEpoch, to.millisecondsSinceEpoch))).valueOrNull ?? const <Doc>[];
+    final later = ref.watch(rangeDocsProvider(('treasury', to.millisecondsSinceEpoch, DateTime(2100).millisecondsSinceEpoch))).valueOrNull ?? const <Doc>[];
     final branch = ref.watch(selectedBranchProvider);
-    // Company balance is kept in meta/treasury; a branch view shows the net of that branch's movements.
-    final bal = branch == null
-        ? (ref.watch(docProvider(('meta', 'treasury'))).valueOrNull?.n('balance') ?? 0)
-        : all.fold<double>(0, (a, e) => a + (e.s('type') == 'in' ? e.n('amount') : -e.n('amount')));
+    final bal = ref.watch(docProvider(('meta', 'treasury'))).valueOrNull?.n('balance') ?? 0;
+    double net(Doc e) => e.s('type') == 'in' ? e.n('amount') : -e.n('amount');
     // "remaining" after each entry, derived from the current balance (newest first)
     final after = <String, double>{};
-    var run = bal;
-    for (final e in all) {
+    var run = bal - later.fold<double>(0, (a, e) => a + net(e));
+    final far = DateTime(2000);
+    for (final e in [...today]..sort((a, b) => (b.d('date') ?? far).compareTo(a.d('date') ?? far))) {
       after[e.id] = run;
-      run += e.s('type') == 'in' ? -e.n('amount') : e.n('amount');
+      run -= net(e);
     }
-    final today = all.where((e) => dayKey(e.d('date') ?? DateTime(2000)) == dayKey(_day)).toList();
+    final word = const ['اليوم', 'الأسبوع', 'الشهر'][_period];
     final inn = today.where((e) => e.s('type') == 'in').fold<double>(0, (a, e) => a + e.n('amount'));
     final out = today.where((e) => e.s('type') == 'out').fold<double>(0, (a, e) => a + e.n('amount'));
     final company = ref.watch(companyProvider)?.s('legalName') ?? '';
     // fallback for entries made before the creator's name was stored on them
     final names = {for (final m in ref.watch(docsProvider('members')).valueOrNull ?? const <Doc>[]) m.id: m.s('name').isNotEmpty ? m.s('name') : m.s('email')};
     ExportTable table() => ExportTable(
-          title: 'حركة الخزينة ${dateStr(_day)}',
+          title: 'حركة الخزينة - $_periodLabel',
           company: company,
           subtitle: branch == null ? 'كل الفروع' : 'فرع ${branch.name}',
           columns: const [
@@ -511,24 +587,32 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
           ]),
         ),
         Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          IconButton(onPressed: () => setState(() => _day = _day.subtract(const Duration(days: 1))), icon: const Icon(Icons.chevron_right)),
+          IconButton(onPressed: () => _shift(-1), icon: const Icon(Icons.chevron_right)),
           TextButton(
             onPressed: () async {
               final p = await showDatePicker(context: context, initialDate: _day, firstDate: DateTime(2020), lastDate: DateTime(2100));
               if (p != null) setState(() => _day = p);
             },
-            child: Text(dateStr(_day), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            child: Text(_periodLabel, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           ),
-          IconButton(onPressed: () => setState(() => _day = _day.add(const Duration(days: 1))), icon: const Icon(Icons.chevron_left)),
+          IconButton(onPressed: () => _shift(1), icon: const Icon(Icons.chevron_left)),
         ]),
+        Center(
+          child: SegmentedButton<int>(
+            segments: const [ButtonSegment(value: 0, label: Text('يومي')), ButtonSegment(value: 1, label: Text('أسبوعي')), ButtonSegment(value: 2, label: Text('شهري'))],
+            selected: {_period},
+            onSelectionChanged: (v) => setState(() => _period = v.first),
+          ),
+        ),
+        const SizedBox(height: 8),
         Row(children: [
-          _Sum('وارد اليوم', money(inn), AppColors.success),
+          _Sum('وارد $word', money(inn), AppColors.success),
           const SizedBox(width: 10),
-          _Sum('منصرف اليوم', money(out), AppColors.danger),
+          _Sum('منصرف $word', money(out), AppColors.danger),
           const SizedBox(width: 10),
-          _Sum('صافي اليوم', money(inn - out), AppColors.navy),
+          _Sum('صافي $word', money(inn - out), AppColors.navy),
         ]),
-        if (today.isEmpty) const EmptyState(icon: Icons.savings_outlined, text: 'لا توجد حركات في هذا اليوم'),
+        if (today.isEmpty) EmptyState(icon: Icons.savings_outlined, text: 'لا توجد حركات في $word'),
         for (var i = 0; i < today.length; i++)
           Appear(
             index: i,
@@ -617,6 +701,7 @@ class _TreasurySheetState extends ConsumerState<_TreasurySheet> {
   final _person = TextEditingController();
   final _notes = TextEditingController();
   bool _in = false;
+  String _account = '';
   DateTime _date = DateTime.now();
 
   @override
@@ -636,6 +721,7 @@ class _TreasurySheetState extends ConsumerState<_TreasurySheet> {
               amount: parseNum(_amount.text)!,
               person: _person.text.trim(),
               notes: _notes.text.trim(),
+              account: _account,
               date: _date,
             ),
         children: [
@@ -647,10 +733,28 @@ class _TreasurySheetState extends ConsumerState<_TreasurySheet> {
                 ButtonSegment(value: true, label: Text('وارد')),
               ],
               selected: {_in},
-              onSelectionChanged: (s) => setState(() => _in = s.first),
+              onSelectionChanged: (s) => setState(() {
+                _in = s.first;
+                _account = '';
+              }),
             ),
           ),
           appField(_statement, 'البيان (نوع الحركة)'),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: DropdownButtonFormField<String>(
+              key: ValueKey(_in),
+              initialValue: _account,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'الحساب المقابل (لليومية الأمريكية)', prefixIcon: Icon(Icons.account_tree_outlined)),
+              items: [
+                DropdownMenuItem(value: '', child: Text(_in ? 'إيرادات أخرى (تلقائي)' : 'مصروفات متنوعة (تلقائي)')),
+                for (final c in _in ? kTreasuryInAccounts : kTreasuryOutAccounts)
+                  DropdownMenuItem(value: c, child: Text('${accountOf(c).code} - ${accountOf(c).name}', overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => setState(() => _account = v ?? ''),
+            ),
+          ),
           appField(_amount, 'المبلغ', number: true),
           appField(_person, _in ? 'اسم الدافع' : 'اسم المستلم'),
           DateField(label: 'التاريخ', onChanged: (d) => _date = d),

@@ -21,8 +21,8 @@ class _VatReturnPageState extends ConsumerState<VatReturnPage> {
 
   @override
   Widget build(BuildContext context) {
-    final inv = (ref.watch(docsProvider('invoices')).valueOrNull ?? const <Doc>[]).where((d) => sameMonth(d.d('date'), _m)).toList();
-    final pur = (ref.watch(docsProvider('purchases')).valueOrNull ?? const <Doc>[]).where((d) => sameMonth(d.d('date'), _m)).toList();
+    final inv = ref.watch(rangeDocsProvider(monthRange('invoices', _m))).valueOrNull ?? const <Doc>[];
+    final pur = ref.watch(rangeDocsProvider(monthRange('purchases', _m))).valueOrNull ?? const <Doc>[];
     final s = vatSummary([for (final d in inv) d.data], [for (final p in pur) p.data]);
     final company = ref.watch(companyProvider);
     final issued = inv.where((d) => d.s('status') == 'issued').toList();

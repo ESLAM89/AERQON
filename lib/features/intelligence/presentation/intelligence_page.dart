@@ -75,7 +75,9 @@ class _IntelligencePageState extends ConsumerState<IntelligencePage> {
 
   @override
   Widget build(BuildContext context) {
-    List<Doc> docs(String c) => ref.watch(docsProvider(c)).valueOrNull ?? <Doc>[];
+    // the last 12 months are enough for trends, margins and consumption rates
+    final since = DateTime(DateTime.now().year - 1, DateTime.now().month);
+    List<Doc> docs(String c) => [...periodDocs(ref, c, since, kFarFuture)];
     final inp = _Inputs(docs('materials'), docs('purchases'), docs('mixDesigns'), docs('tickets'), docs('pours'), docs('materialIssues'));
     final owner = ref.watch(activeRoleProvider)?.isOwnerLevel ?? false;
 

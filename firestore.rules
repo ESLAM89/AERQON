@@ -58,13 +58,19 @@ service cloud.firestore {
     // Collections grouped by who may use them AND which paid feature they belong to.
     // Keep in sync with StationRole.can() and kModuleFeature in the app.
     function canRead(t, c) {
-      return (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques'] && fin(t) && feat(t, 'finance'))
+      return (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques', 'dailyCosts', 'journal'] && fin(t) && feat(t, 'finance'))
+        // journal postings and monthly account totals: written by the server (Cloud Functions) only
+        || (c in ['postings', 'ledgerMonths'] && fin(t) && feat(t, 'finance'))
+        || (c == 'batches' && (prodRead(t) || fin(t)))
+        || (c in ['partnerStations', 'concreteExchange'] && (prodRead(t) || fin(t)))
         || (c in ['bankAccounts', 'bankTx', 'bankStatementLines'] && fin(t) && feat(t, 'banking'))
         || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
         || (c == 'invoices' && feat(t, 'einvoice') && roleIn(t, ['reports']))
         || (c in ['settings', 'branches'] && isMember(t))
         || (c == 'attachments' && isMember(t))
-        || (c == 'documents' && roleIn(t, ['manager', 'generalManager', 'accountant', 'reports']))
+        || (c in ['documents', 'documentBlobs'] && roleIn(t, ['manager', 'generalManager', 'accountant', 'financeManager', 'auditor', 'reports']))
+        // dated backups carry every collection (salaries included): owners only
+        || (c in ['backups', 'backupBlobs'] && owner(t))
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodRead(t))
         || (c in ['concreteTests', 'mixDesigns', 'cubeReports'] && feat(t, 'qc')
@@ -84,7 +90,10 @@ service cloud.firestore {
     }
     function canWrite(t, c) {
       return licensed(t) && (
-           (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques'] && fin(t) && feat(t, 'finance'))
+           (c in ['customerPayments', 'treasury', 'meta', 'adjustments', 'expenses', 'cheques', 'dailyCosts', 'journal'] && fin(t) && feat(t, 'finance'))
+        || (c == 'batches' && roleIn(t, ['manager', 'generalManager', 'execution', 'operations', 'accountant']))
+        // concrete exchanged with other plants (no deletes: a movement is cancelled with voided=true)
+        || (c in ['partnerStations', 'concreteExchange'] && roleIn(t, ['manager', 'generalManager', 'execution', 'operations', 'accountant']))
         || (c in ['bankAccounts', 'bankTx', 'bankStatementLines'] && fin(t) && feat(t, 'banking'))
         || (c == 'invoices' && fin(t) && feat(t, 'einvoice'))
         || (c == 'settings' && fin(t))
@@ -94,6 +103,9 @@ service cloud.firestore {
                                  : request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note'])))
         // any member may archive a file they exported (index entry only; the file is in Storage)
         || (c == 'documents' && isMember(t) && request.resource.data.createdBy == request.auth.uid)
+        // free plan: the archived file itself, in chunks; written once, never changed
+        || (c in ['documentBlobs'] && isMember(t) && resource == null && request.resource.data.createdBy == request.auth.uid)
+        || (c in ['backups', 'backupBlobs'] && owner(t) && resource == null && request.resource.data.createdBy == request.auth.uid)
         || (c == 'quotations' && roleIn(t, ['manager', 'generalManager', 'accountant', 'execution']))
         || (c == 'pumpBookings' && prodWrite(t))
         || (c in ['concreteTests', 'mixDesigns', 'cubeReports'] && feat(t, 'qc')
@@ -106,7 +118,9 @@ service cloud.firestore {
         || (c in ['purchases', 'materials', 'materialIssues', 'stockAdjustments'] && feat(t, 'inventory')
             && roleIn(t, ['manager', 'generalManager', 'accountant', 'storekeeper', 'financeManager']))
         || (c in ['equipment', 'fuel', 'maintenance'] && feat(t, 'fleet')
-            && roleIn(t, ['manager', 'generalManager', 'operations', 'fleet'])));
+            && roleIn(t, ['manager', 'generalManager', 'operations', 'fleet']))
+        // approvers apply reviewed corrections (supply receipts move stock and supplier balance)
+        || (c in ['purchases', 'materials', 'fuel', 'maintenance'] && approver(t) && resource != null));
     }
 
     // One free trial per account: trials/{uid} is created together with the trial station.
@@ -131,6 +145,12 @@ service cloud.firestore {
 
     // Station documents: members read; only a first-time trial can be created by the app.
     // Changing plan / paidUntil / features / limits is done by the platform owner in the console.
+    // App releases shown on the in-app updates screen: everyone signed in reads, only the platform owner publishes.
+    match /appReleases/{id} {
+      allow read: if signedIn();
+      allow write: if platformAdmin();
+    }
+
     match /platformAdmins/{uid} {
       allow read: if signedIn() && request.auth.uid == uid;
       allow write: if false;
@@ -240,6 +260,11 @@ service cloud.firestore {
       allow create: if prodWrite(t) && request.resource.data.qty is number && request.resource.data.qty > 0;
       allow update: if (prodWrite(t)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']))
+        // correcting a ticket (driver, truck, quantity, pour method) with its edit history
+        || (prodWrite(t) && request.resource.data.qty is number && request.resource.data.qty > 0
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['driverName', 'truckNo', 'qty', 'method', 'totalDelivered', 'editHistory'])
+          && (!('invoiceId' in resource.data) || request.resource.data.qty == resource.data.qty))
         // invoicing links a ticket to its sales invoice
         || (licensed(t) && fin(t) && feat(t, 'einvoice')
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['invoiceId']));
@@ -251,6 +276,20 @@ service cloud.firestore {
       allow read: if roleIn(t, ['execution', 'operations']);
       allow update: if prodWrite(t)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalSales']);
+    }
+
+    // Production uses raw materials: a ticket lowers the stock of the mix's materials and logs the issue.
+    match /stations/{t}/materials/{id} {
+      allow update: if prodWrite(t) && feat(t, 'inventory')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stockQty']);
+    }
+    match /stations/{t}/materialIssues/{id} {
+      allow create: if prodWrite(t) && feat(t, 'inventory')
+        && request.resource.data.source == 'production' && request.resource.data.createdBy == request.auth.uid;
+    }
+    // execution picks the mix on a pour
+    match /stations/{t}/mixDesigns/{id} {
+      allow read: if prodRead(t) && feat(t, 'qc');
     }
 
     // In-app notifications: any member reads them and may only add himself to readBy.

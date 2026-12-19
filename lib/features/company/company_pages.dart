@@ -1,11 +1,9 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../core/data/defs.dart';
-import '../../core/data/entity_page.dart';
+import '../../core/archive/blob_store.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/data/write_util.dart';
 import '../../core/export/branding_provider.dart';
@@ -13,7 +11,6 @@ import '../auth/data/auth_repository.dart';
 import '../einvoice/data/invoice_repo.dart';
 import 'independent_branches.dart';
 import '../../core/license/license.dart';
-import '../../core/tenant/branch_scope.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/util/fmt.dart';
 import '../../core/widgets/app_widgets.dart';
@@ -223,30 +220,16 @@ class _CompanyPageState extends ConsumerState<CompanyPage> {
 }
 
 /// Branches of the company (multi-branch plans).
+/// Branches = independent stations: each one has its own treasury, customers, stock, staff and users.
 class BranchesPage extends ConsumerWidget {
   const BranchesPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final lic = ref.watch(licenseProvider);
-    final branches = ref.watch(docsProvider('branches')).valueOrNull ?? const <Doc>[];
-    final t = ref.watch(selectedTenantProvider);
-    final used = branches.where((b) => b.data['active'] != false).length;
-    final children = t == null || t.isIndependentBranch ? 0 : (ref.watch(childStationsProvider(t.tenantId)).valueOrNull?.length ?? 0);
-    // internal branches and independent branches both count toward the plan's branch limit
-    final full = lic.branchesCapReached(used + children);
-    final current = ref.watch(selectedBranchProvider);
-    return EntityPage(
-      branchDef,
-      canAdd: !full,
-      extra: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        IndependentBranchesPanel(usedBranches: used),
-        if (full)
-          Row(children: [
-            const Expanded(child: Text('وصلت للحد الأقصى للفروع في باقتك')),
-            TextButton(onPressed: () => context.push('/subscription'), child: const Text('ترقية')),
-          ]),
+    return const NavyScaffold(
+      title: 'الفروع',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        IndependentBranchesPanel(usedBranches: 0),
       ]),
-      onTap: (d) => ref.read(selectedBranchProvider.notifier).select(current?.id == d.id ? null : BranchRef(d.id, d.s('name'))),
     );
   }
 }
@@ -260,6 +243,27 @@ class DocumentsPage extends ConsumerStatefulWidget {
 
 class _DocumentsPageState extends ConsumerState<DocumentsPage> {
   String? _cat;
+  String? _opening;
+
+  Future<void> _open(Doc d) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (d.s('url').isNotEmpty) {
+      await launchUrl(Uri.parse(d.s('url')), mode: LaunchMode.externalApplication);
+      return;
+    }
+    setState(() => _opening = d.id);
+    try {
+      final chunks = d.n('chunks').toInt();
+      if (chunks <= 0) throw 'هذا الملف اتحفظ قبل تفعيل الأرشيف المجاني ومحتواه مش موجود';
+      final bytes = await BlobStore(ref.read(entityRepoProvider).tenantId, 'documentBlobs').get(d.id, chunks);
+      final where = await openBytes(d.s('name'), bytes, d.s('mime'));
+      if (where != null) messenger.showSnackBar(SnackBar(content: Text('اتحفظ في: $where')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('تعذر فتح الملف: $e'), backgroundColor: AppColors.danger));
+    } finally {
+      if (mounted) setState(() => _opening = null);
+    }
+  }
   @override
   Widget build(BuildContext context) {
     final docs = ref.watch(docsProvider('documents')).valueOrNull ?? const <Doc>[];
@@ -286,8 +290,10 @@ class _DocumentsPageState extends ConsumerState<DocumentsPage> {
               title: Text(d.s('name'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text('${d.s('category')} - ${dateStr(d.data['createdAt'])} - ${(d.n('size') / 1024).toStringAsFixed(0)} KB',
                   style: TextStyle(fontSize: 12, color: AppColors.muted)),
-              trailing: const Icon(Icons.open_in_new_rounded),
-              onTap: () => launchUrl(Uri.parse(d.s('url')), mode: LaunchMode.externalApplication),
+              trailing: _opening == d.id
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
+                  : const Icon(Icons.open_in_new_rounded),
+              onTap: _opening != null ? null : () => _open(d),
             ),
           ),
       ]),

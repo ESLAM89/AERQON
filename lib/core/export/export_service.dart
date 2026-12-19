@@ -14,6 +14,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../features/auth/data/auth_repository.dart';
+import '../archive/blob_store.dart';
+import '../config/app_config.dart';
 import '../data/entity_repo.dart';
 import '../theme/app_colors.dart';
 import 'export_table.dart';
@@ -130,24 +132,34 @@ class ExportService {
     return (jsonDecode(made.body) as Map)['id'] as String;
   }
 
-  /// Firebase Storage: stations/{tenant}/documents/{yyyy-MM}/{file}, indexed in the `documents` collection.
+  /// Company archive, indexed in the `documents` collection.
+  /// Blaze plan ([AppConfig.cloudStorage]): Firebase Storage at stations/{tenant}/documents/{yyyy-MM}/{file}.
+  /// Free plan: the bytes go to Firestore in chunks (documentBlobs), see [BlobStore].
   Future<void> uploadToCloud(ExportFile f, {String category = 'تقارير'}) async {
     final now = DateTime.now();
-    final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
-    final path = 'stations/$tenantId/documents/$month/${now.millisecondsSinceEpoch}_${f.name}';
-    final ref = FirebaseStorage.instance.ref(path);
-    await ref.putData(f.bytes, SettableMetadata(contentType: f.mime, customMetadata: {'uploadedBy': uid}));
-    final url = await ref.getDownloadURL();
-    await FirebaseFirestore.instance.collection('stations').doc(tenantId).collection('documents').add({
+    final index = FirebaseFirestore.instance.collection('stations').doc(tenantId).collection('documents').doc();
+    final meta = <String, dynamic>{
       'name': f.name,
-      'path': path,
-      'url': url,
       'mime': f.mime,
       'size': f.bytes.length,
       'category': category,
       'createdAt': FieldValue.serverTimestamp(),
       'createdBy': uid,
-    });
+    };
+    if (AppConfig.cloudStorage) {
+      final month = '${now.year}-${now.month.toString().padLeft(2, '0')}';
+      final path = 'stations/$tenantId/documents/$month/${now.millisecondsSinceEpoch}_${f.name}';
+      final ref = FirebaseStorage.instance.ref(path);
+      await ref.putData(f.bytes, SettableMetadata(contentType: f.mime, customMetadata: {'uploadedBy': uid}));
+      meta['path'] = path;
+      meta['url'] = await ref.getDownloadURL();
+    } else {
+      if (f.bytes.length > AppConfig.archiveMaxBytes) {
+        throw 'الملف أكبر من ${AppConfig.archiveMaxBytes ~/ (1024 * 1024)} ميجا. احفظه على Google Drive أو الجهاز.';
+      }
+      meta['chunks'] = await BlobStore(tenantId, 'documentBlobs').put(index.id, f.bytes, uid);
+    }
+    await index.set(meta);
   }
 }
 

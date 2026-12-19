@@ -32,8 +32,10 @@ class _CustomerBalancesPageState extends ConsumerState<CustomerBalancesPage> {
 
   @override
   Widget build(BuildContext context) {
-    List<Doc> docs(String c) => ref.watch(docsProvider(c)).valueOrNull ?? const <Doc>[];
     final from = _monthStart(_m), to = _monthEnd(_m);
+    // movements from the month start until today only; older history is folded into the running totals
+    // kept on each customer (totalSales / totalPaid), so the opening balance is rolled back from those
+    List<Doc> docs(String c) => periodDocs(ref, c, from, kFarFuture);
     final customers = docs('customers');
     final tickets = docs('tickets');
     final pays = docs('customerPayments');
@@ -42,13 +44,15 @@ class _CustomerBalancesPageState extends ConsumerState<CustomerBalancesPage> {
     // sales movements: ticket value (date = createdAt) and invoice extras (taxes, manual lines, credit notes)
     final rows = <(Doc, double, double, double, double)>[]; // customer, opening, sales, paid, closing
     for (final c in customers) {
-      var opening = c.n('openingBalance'), sales = 0.0, paid = 0.0;
+      // today's balance from the running totals, then roll back the movements after the month
+      final now = c.n('openingBalance') + c.n('totalSales') - c.n('totalPaid');
+      var sales = 0.0, paid = 0.0, later = 0.0;
       void add(DateTime? d, double v, bool isSale) {
-        if (d == null) return;
-        if (d.isBefore(from)) {
-          opening += isSale ? v : -v;
-        } else if (d.isBefore(to)) {
+        if (d == null || d.isBefore(from)) return;
+        if (d.isBefore(to)) {
           isSale ? sales += v : paid += v;
+        } else {
+          later += isSale ? v : -v;
         }
       }
 
@@ -61,7 +65,8 @@ class _CustomerBalancesPageState extends ConsumerState<CustomerBalancesPage> {
       for (final p in pays.where((p) => p.s('customerId') == c.id)) {
         add(p.d('date'), p.n('amount'), false);
       }
-      rows.add((c, opening, sales, paid, opening + sales - paid));
+      final closing = now - later;
+      rows.add((c, closing - sales + paid, sales, paid, closing));
     }
     final shown = rows.where((r) => !_onlyOpen || r.$5.abs() > .005).toList()..sort((a, b) => b.$5.compareTo(a.$5));
     double tot(int i) => shown.fold<double>(0, (a, r) => a + [r.$2, r.$3, r.$4, r.$5][i]);
@@ -122,8 +127,9 @@ class _MonthlyStatementPageState extends ConsumerState<MonthlyStatementPage> {
   @override
   Widget build(BuildContext context) {
     final lic = ref.watch(licenseProvider);
-    List<Doc> docs(String c) => ref.watch(docsProvider(c)).valueOrNull ?? const <Doc>[];
     final from = _monthStart(_m), to = _monthEnd(_m);
+    // movements from the month start until today: enough to roll today's balances back to the opening
+    List<Doc> docs(String c) => periodDocs(ref, c, from, kFarFuture);
     double signed(Doc e) => e.s('type') == 'in' ? e.n('amount') : -e.n('amount');
 
     // cash: opening = current balance − every movement dated from the month start onwards

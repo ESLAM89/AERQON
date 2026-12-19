@@ -1,7 +1,7 @@
 name: aerqon
 description: AERQON - multi-tenant SaaS for ready-mix concrete plants
 publish_to: none
-version: 0.3.0+3
+version: 0.4.0+4
 
 environment:
   sdk: ">=3.9.0 <4.0.0"
@@ -35,6 +35,10 @@ dependencies:
   image_picker: ^1.2.4
   image: ^4.3.0
   local_auth: ^3.0.2
+  firebase_app_check: ^0.3.2+10
+  package_info_plus: ^10.2.2
+  shorebird_code_push: ^2.0.7
+  archive: ^3.6.1
 
 dev_dependencies:
   flutter_test:
@@ -57,5 +61,7 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: true
-  image_path: "assets/images/app_icon.jpeg"
+  image_path: "assets/images/app_icon.png"
+  adaptive_icon_background: "#161417"
+  adaptive_icon_foreground: "assets/images/app_icon_fg.png"
   remove_alpha_ios: true

@@ -12,9 +12,10 @@ import 'entity_repo.dart';
 
 /// Generic list + add form driven by an [EntityDef].
 class EntityPage extends ConsumerStatefulWidget {
-  const EntityPage(this.def, {super.key, this.onTap, this.extra, this.canAdd = true, this.tab, this.tabs, this.onEdit});
+  const EntityPage(this.def, {super.key, this.onTap, this.extra, this.canAdd = true, this.tab, this.tabs, this.onEdit, this.onDelete});
   /// When set, each row gets an edit button (financial records: a reviewed change request).
   final void Function(Doc)? onEdit;
+  final void Function(Doc)? onDelete; // reviewed delete (void); the record stays, struck through
   final EntityDef def;
   final void Function(Doc)? onTap;
   final Widget? extra;
@@ -25,9 +26,13 @@ class EntityPage extends ConsumerStatefulWidget {
   ConsumerState<EntityPage> createState() => _EntityPageState();
 }
 
+/// Movement lists shown one month at a time (only that month is downloaded).
+const kMonthlyLists = {'expenses', 'fuel', 'maintenance', 'advances', 'adjustments'};
+
 class _EntityPageState extends ConsumerState<EntityPage> {
   String _q = '';
   int _t = 0;
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
 
   List<Doc> _visible(List<Doc> list) {
     final def = widget.def;
@@ -41,7 +46,8 @@ class _EntityPageState extends ConsumerState<EntityPage> {
   @override
   Widget build(BuildContext context) {
     final def = widget.def;
-    final docs = ref.watch(docsProvider(def.collection));
+    final monthly = kMonthlyLists.contains(def.collection);
+    final docs = monthly ? ref.watch(rangeDocsProvider(monthRange(def.collection, _month))) : ref.watch(docsProvider(def.collection));
     final tabs = widget.tabs;
     return NavyScaffold(
       title: def.title,
@@ -52,7 +58,7 @@ class _EntityPageState extends ConsumerState<EntityPage> {
         ExportButton(
           category: def.title,
           table: () => entityTable(def, _visible(docs.valueOrNull ?? const []),
-              subtitle: tabs == null ? null : tabs[_t].$1, company: ref.read(companyProvider)?.s('legalName') ?? ''),
+              subtitle: [if (monthly) 'شهر ${_month.month}/${_month.year}', if (tabs != null) tabs[_t].$1].join(' - '), company: ref.read(companyProvider)?.s('legalName') ?? ''),
         ),
       ],
       child: Column(children: [
@@ -77,6 +83,7 @@ class _EntityPageState extends ConsumerState<EntityPage> {
             ),
           ],
         ]),
+        if (monthly) MonthSwitcher(month: _month, onChanged: (m) => setState(() => _month = m)),
         if (tabs != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -140,8 +147,12 @@ class _EntityPageState extends ConsumerState<EntityPage> {
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(def.titleOf(d.data),
-                                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: AppColors.ink)),
+                              Text(d.data['voided'] == true ? '${def.titleOf(d.data)} (محذوفة)' : def.titleOf(d.data),
+                                  style: TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 15,
+                                      color: AppColors.ink,
+                                      decoration: d.data['voided'] == true ? TextDecoration.lineThrough : null)),
                               if (sub.isNotEmpty)
                                 Padding(
                                     padding: const EdgeInsets.only(top: 2),
@@ -150,7 +161,14 @@ class _EntityPageState extends ConsumerState<EntityPage> {
                           ),
                           if (tr != null)
                             Text(tr, style: TextStyle(fontWeight: FontWeight.w800, color: AppColors.blue)),
-                          if (widget.onEdit != null)
+                          if (widget.onDelete != null && d.data['voided'] != true)
+                            IconButton(
+                              tooltip: 'حذف',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => widget.onDelete!(d),
+                              icon: const Icon(Icons.delete_outline_rounded, color: AppColors.danger),
+                            ),
+                          if (widget.onEdit != null && d.data['voided'] != true)
                             IconButton(
                               tooltip: 'تعديل',
                               visualDensity: VisualDensity.compact,
