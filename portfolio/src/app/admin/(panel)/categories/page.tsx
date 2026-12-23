@@ -1,16 +1,15 @@
 import { CategoriesManager } from "@/components/admin/collections";
 import { requireAdmin } from "@/lib/auth/admin";
-import { translationsOf } from "@/lib/admin-forms";
+import { ordered } from "@/lib/store";
 
 export default async function CategoriesPage() {
   const { db } = await requireAdmin();
-  const { data, error } = await db.from("categories").select("id, slug, icon, is_active, category_translations(locale, name, description), projects(count)").order("sort_order");
-  if (error) throw new Error(error.message);
+  const [categories, projects] = await Promise.all([ordered(db, "categories"), db.collection("projects").select("category_id").get()]);
   return (
     <CategoriesManager
-      rows={data.map(({ category_translations, projects, ...c }) => ({
-        values: { ...c, translations: translationsOf(category_translations, { name: "", description: "" }) },
-        projects: projects[0]?.count ?? 0,
+      rows={categories.map(({ id, slug, icon, is_active, translations }) => ({
+        values: { id, slug, icon, is_active, translations },
+        projects: projects.docs.filter((d) => d.get("category_id") === id).length,
       }))}
     />
   );

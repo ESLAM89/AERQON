@@ -128,6 +128,6 @@ export const en = {
   notFound: { title: "This page does not exist", text: "The address may have changed, or the project is no longer public.", home: "Go to the home page" },
   failure: { title: "The page could not be loaded", text: "Something went wrong on our side. Try again in a moment.", retry: "Try again" },
   maintenance: "Under maintenance",
-  setup: "Supabase is not configured. Copy .env.example to .env.local, fill it in and restart.",
+  setup: "Firebase is not configured. Copy .env.example to .env.local, fill it in and restart.",
 };
 export type Dictionary = typeof en;

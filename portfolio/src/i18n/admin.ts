@@ -25,7 +25,7 @@ const messages = {
   created: ["Created", "أُنشئ"], updated: ["Updated", "آخر تحديث"], retry: ["Try again", "حاول مرة أخرى"], loadFailed: ["This page could not be loaded", "تعذّر تحميل هذه الصفحة"],
   // Login
   loginTitle: ["Sign in to the dashboard", "تسجيل الدخول إلى لوحة التحكم"], email: ["Email", "البريد الإلكتروني"], password: ["Password", "كلمة المرور"],
-  signIn: ["Sign in", "دخول"], signingIn: ["Signing in…", "جارٍ الدخول…"], notConfigured: ["Supabase is not configured. See .env.example.", "لم يُضبط Supabase بعد. راجع ‎.env.example."],
+  signIn: ["Sign in", "دخول"], signingIn: ["Signing in…", "جارٍ الدخول…"], notConfigured: ["Firebase is not configured. See .env.example.", "لم يُضبط Firebase بعد. راجع ‎.env.example."],
   // Overview
   totalProjects: ["Total projects", "كل المشاريع"], published: ["Published", "منشور"], drafts: ["Drafts", "مسودات"], totalInquiries: ["Total inquiries", "كل الاستفسارات"],
   unread: ["Unread inquiries", "استفسارات غير مقروءة"], activeServices: ["Active services", "خدمات نشطة"], siteStatus: ["Website status", "حالة الموقع"],

@@ -40,6 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 !.env.example
-supabase/.temp/
-supabase/.branches/
+*-debug.log
+*service-account*.json
+*firebase-adminsdk*.json
 tests/output/

@@ -1,12 +1,16 @@
 // Drives the running app in a real browser, as a visitor and as the owner.
-// Needs: local Supabase, `npm run build && npm start`, ADMIN_EMAIL and ADMIN_PASSWORD.
+// Needs: `npm run emulators`, `npm run setup`, `npm run build && npm start`, ADMIN_EMAIL and ADMIN_PASSWORD.
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { after, before, test } from "node:test";
+import { initializeApp } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
+import { getFirestore } from "firebase-admin/firestore";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright";
 
 const base = process.env.E2E_URL ?? "http://localhost:3000";
-assert.match(process.env.NEXT_PUBLIC_SUPABASE_URL!, /127\.0\.0\.1|localhost/, "refusing to run against a hosted project");
+assert.match(process.env.FIRESTORE_EMULATOR_HOST ?? "", /^(127\.0\.0\.1|localhost)/, "refusing to run against a hosted project");
+initializeApp({ projectId: "demo-portfolio" });
 const { ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
 assert.ok(ADMIN_EMAIL && ADMIN_PASSWORD, "set ADMIN_EMAIL and ADMIN_PASSWORD");
 
@@ -73,6 +77,40 @@ test("signed-out visitors cannot reach the dashboard", async () => {
   assert.equal(csv.status(), 307);
 });
 
+/** A genuine Firebase session for an account, made the way the sign-in page makes one. */
+async function sessionFor(email: string, password: string) {
+  const res = await fetch(`http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=x`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, returnSecureToken: true }),
+  });
+  return getAuth().createSessionCookie((await res.json()).idToken, { expiresIn: 3_600_000 });
+}
+const useSession = (page: Page, value: string) => page.context().addCookies([{ name: "admin_session", value, domain: "localhost", path: "/admin" }]);
+
+test("another account, a forged cookie and a revoked session are all refused", async () => {
+  const stranger = { email: `stranger-${tag}@example.com`, password: "a-long-password-1" };
+  const { uid } = await getAuth().createUser({ ...stranger, displayName: "admin" });
+  await getAuth().setCustomUserClaims(uid, { admin: true, role: "owner" });
+  const page = await visitor();
+  const refused = async (why: string) => {
+    for (const path of ["/admin", "/admin/inquiries", "/admin/projects/new"]) {
+      await page.goto(path);
+      assert.ok(page.url().endsWith("/admin/login"), `${why}: ${path}`);
+    }
+    assert.equal((await page.request.get("/admin/inquiries/export", { maxRedirects: 0 })).status(), 401, why);
+  };
+  await useSession(page, await sessionFor(stranger.email, stranger.password));
+  await refused("stranger");
+  await useSession(page, "forged.cookie.value");
+  await refused("forged");
+
+  await page.goto("/admin/login");
+  await page.getByLabel("Email").fill(stranger.email);
+  await page.getByLabel("Password").fill(stranger.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByText("The email or password is not correct.").waitFor();
+  await getAuth().deleteUser(uid);
+});
+
 test("a wrong password is refused, the right one opens the dashboard", async () => {
   await admin.goto("/admin/login");
   await admin.getByLabel("Email").fill(ADMIN_EMAIL!);
@@ -130,7 +168,7 @@ test("project: a draft is private, publishing needs both languages", async () =>
   assert.equal(await page.locator("strong", { hasText: "bold" }).count(), 1);
   assert.equal(await page.locator("img[src=x]").count(), 0);
   assert.equal(await page.getByRole("heading", { name: "Business problem" }).count(), 0, "empty sections stay hidden");
-  assert.match(await page.locator('meta[property="og:image"]').first().getAttribute("content") ?? "", /storage\/v1\/object\/public\/media/);
+  assert.match(await page.locator('meta[property="og:image"]').first().getAttribute("content") ?? "", /\/o\/media%2Fprojects/);
   assert.equal(await page.title(), `${title} | ESLAM HESSEN`);
 
   const schema = JSON.parse((await page.locator('script[type="application/ld+json"]').allTextContents()).find((s) => s.includes("SoftwareApplication"))!);
@@ -201,6 +239,7 @@ test("project: edit, preview, feature, duplicate, unpublish, archive, delete", a
   await admin.getByLabel("Also delete its images", { exact: false }).check();
   await admin.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await admin.locator(`li[data-slug="${slug}-copy"]`).waitFor({ state: "detached" });
+  assert.equal((await getFirestore().collection("projects").where("slug", "==", slug).get()).size, 1);
   await admin.goto(`/admin/media?q=${tag}`);
   assert.equal(await admin.getByText("In use").count(), 2);
 
@@ -446,8 +485,15 @@ test("the password can be changed, with the current one", async () => {
   await admin.goto("/admin/settings");
   await change("wrong-password-here", temporary);
   await toast(admin, "current password");
+  const other = await visitor();
+  await useSession(other, await sessionFor(ADMIN_EMAIL!, ADMIN_PASSWORD!));
+  await other.goto("/admin");
+  assert.ok(other.url().endsWith("/admin"));
+  await admin.waitForTimeout(1100); // Sessions are dated to the second.
   await change(ADMIN_PASSWORD!, temporary);
   await toast(admin, "Password changed");
+  await other.goto("/admin");
+  assert.ok(other.url().endsWith("/admin/login"), "a password change signs out other devices");
   await change(temporary, ADMIN_PASSWORD!);
   await toast(admin, "Password changed");
 });
@@ -474,6 +520,21 @@ test("languages: the choice is remembered and both directions fit every screen",
         assert.equal(await page.locator("h1").count(), 1);
       }
   }
+});
+
+test("a first visit follows the default language setting", async () => {
+  const setDefault = async (label: string) => {
+    await admin.goto("/admin/settings");
+    await admin.locator("#default_locale").selectOption(label);
+    await admin.getByRole("button", { name: "Save changes" }).click();
+    await toast(admin, "Changes saved");
+  };
+  const landing = async (path: string) => (await (await visitor()).request.get(path, { maxRedirects: 0 })).headers().location;
+  assert.equal(await landing("/about?a=1"), "/en/about?a=1");
+  await setDefault("ar");
+  assert.equal(await landing("/"), "/ar");
+  assert.match(await landing("/start?path=//evil.example"), /^\/ar\/start/, "never leaves the site");
+  await setDefault("en");
 });
 
 test("dashboard works on a phone, in Arabic", async () => {

@@ -6,8 +6,10 @@ import { getDictionary } from "@/i18n";
 import { getAdminI18n } from "@/i18n/admin-server";
 import { dir, isLocale, localeNames, locales } from "@/i18n/config";
 import { requireAdmin } from "@/lib/auth/admin";
-import { PROJECT_SELECT, toProjectDetail } from "@/lib/content";
+import { toProjectDetail } from "@/lib/content";
+import { rowOf } from "@/lib/store";
 import { uuid } from "@/lib/validations/shared";
+import type { ProjectDoc } from "@/types/content";
 
 /** The real project page, fed with whatever is saved, for the owner only. */
 export default async function PreviewPage({ params, searchParams }: PageProps<"/admin/preview/[id]">) {
@@ -15,10 +17,9 @@ export default async function PreviewPage({ params, searchParams }: PageProps<"/
   const [{ id }, { lang }, admin] = await Promise.all([params, searchParams, getAdminI18n()]);
   if (!uuid.safeParse(id).success) notFound();
   const locale = isLocale(lang) ? lang : admin.locale;
-  const { data, error } = await db.from("projects").select(PROJECT_SELECT).eq("id", id).maybeSingle();
-  if (error) throw new Error(error.message);
+  const data = rowOf<ProjectDoc>(await db.collection("projects").doc(id).get());
   if (!data) notFound();
-  const project = toProjectDetail(data, locale);
+  const project = await toProjectDetail(data, locale);
   const { t } = admin;
   return (
     <>

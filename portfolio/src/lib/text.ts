@@ -29,12 +29,6 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-/** Escapes a search term for use inside a PostgREST `or=(col.ilike."…")` filter. */
-export function likePattern(term: string): string {
-  const escaped = term.replace(/[\\%_]/g, (c) => `\\${c}`).replace(/[\\"]/g, (c) => `\\${c}`);
-  return `"%${escaped}%"`;
-}
-
 /** WCAG contrast ratio between two #RRGGBB colours. */
 export function contrast(a: string, b: string): number {
   const luminance = (hex: string) => {

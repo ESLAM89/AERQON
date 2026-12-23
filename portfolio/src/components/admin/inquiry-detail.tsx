@@ -63,7 +63,7 @@ export function InquiryNotes({ inquiryId, notes }: { inquiryId: string; notes: {
         </ul>
       )}
       <ConfirmDialog open={target !== null} onOpenChange={(open) => { if (!open) setTarget(null); }} pending={pending} title={t("deleteNote")} text={t("deleteNoteText")} confirmLabel={t("delete")}
-        onConfirm={async () => { if (target && (await run(() => deleteNote(target), t("deleted"))).ok) setTarget(null); }} />
+        onConfirm={async () => { if (target && (await run(() => deleteNote(inquiryId, target), t("deleted"))).ok) setTarget(null); }} />
     </section>
   );
 }

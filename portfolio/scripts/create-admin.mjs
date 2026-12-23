@@ -1,14 +1,9 @@
 // Creates (or appoints) the single administrator. Run: npm run create-admin
-// Reads NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY from .env.local.
 import { createInterface } from "node:readline/promises";
-import { createClient } from "@supabase/supabase-js";
+import { getAuth } from "firebase-admin/auth";
+import { connect, fail } from "./firebase.mjs";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const secret = process.env.SUPABASE_SECRET_KEY;
-if (!url || !secret) {
-  console.error("Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local first.");
-  process.exit(1);
-}
+const { app, db } = await connect();
 
 let email = process.env.ADMIN_EMAIL;
 let password = process.env.ADMIN_PASSWORD;
@@ -18,22 +13,20 @@ if (!email || !password) {
   password ||= await rl.question("Password (12+ characters, shown as you type): ");
   rl.close();
 }
-if (password.length < 12) {
-  console.error("Choose a password of at least 12 characters.");
-  process.exit(1);
-}
+if (password.length < 12) fail("Choose a password of at least 12 characters.");
 
-const db = createClient(url, secret, { auth: { persistSession: false } });
-const created = await db.auth.admin.createUser({ email, password, email_confirm: true });
-if (created.error && created.error.code !== "email_exists") {
-  console.error("Could not create the user:", created.error.message);
-  process.exit(1);
+let user;
+try {
+  user = await getAuth(app).createUser({ email, password, emailVerified: true });
+} catch (error) {
+  if (error.code !== "auth/email-already-exists") fail(`Could not create the user: ${error.message}`);
+  // Someone else may have registered this address first. Setting the password takes the
+  // account over and ends its sessions. It is also the way back in after a lost password.
+  user = await getAuth(app).getUserByEmail(email);
+  await getAuth(app).updateUser(user.uid, { password, emailVerified: true, disabled: false });
+  await getAuth(app).revokeRefreshTokens(user.uid);
+  console.log("That user already existed; its password is now the one you entered.");
 }
-if (created.error) console.log("That user already exists; keeping its current password.");
-
-const { error } = await db.rpc("set_owner", { owner_email: email });
-if (error) {
-  console.error("Could not appoint the administrator:", error.message);
-  process.exit(1);
-}
+// One document, so there is one administrator: appointing another replaces the previous one.
+await db.collection("private").doc("owner").set({ uid: user.uid });
 console.log(`Done. ${email} is now the only administrator. Sign in at /admin/login`);

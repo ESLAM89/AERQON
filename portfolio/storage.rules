@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// A file opens for anyone who has its address, which contains a random ID.
+// Nobody can list, upload, replace or delete files directly: uploads use a
+// one-time address handed out by the server to the owner.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /media/{file=**} {
+      allow get: if true;
+    }
+    match /documents/{file=**} {
+      allow get: if true;
+    }
+  }
+}

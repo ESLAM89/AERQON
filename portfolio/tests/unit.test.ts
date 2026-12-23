@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { parseServiceAccount } from "../src/lib/env.ts";
 import { checkFile, sniffExtension } from "../src/lib/media.ts";
-import { contrast, csvCell, likePattern, slugify, toCsv } from "../src/lib/text.ts";
+import { contrast, csvCell, slugify, toCsv } from "../src/lib/text.ts";
 
 test("slugify makes clean addresses", () => {
   assert.equal(slugify("AERQON – Plant Manager!"), "aerqon-plant-manager");
@@ -18,9 +19,12 @@ test("CSV cells cannot run as formulas or break rows", () => {
   assert.ok(toCsv([["مرحبا"]]).startsWith("\uFEFF"));
 });
 
-test("search terms cannot escape the filter", () => {
-  assert.equal(likePattern('a",id.eq.1'), '"%a\\",id.eq.1%"');
-  assert.equal(likePattern("50%"), '"%50\\\\%%"');
+test("the service account key is read as JSON or base64, and never quoted in errors", () => {
+  const key = { project_id: "p", client_email: "e", private_key: "secret\nline" };
+  assert.deepEqual(parseServiceAccount(JSON.stringify(key)), key);
+  assert.deepEqual(parseServiceAccount(Buffer.from(JSON.stringify(key)).toString("base64")), key);
+  assert.equal(parseServiceAccount(""), null);
+  assert.throws(() => parseServiceAccount('{"private_key":"secret'), (e: Error) => !e.message.includes("secret"));
 });
 
 test("files are recognised by content", () => {

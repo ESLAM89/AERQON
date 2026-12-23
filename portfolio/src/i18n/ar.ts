@@ -132,5 +132,5 @@ export const ar: Dictionary = {
   notFound: { title: "هذه الصفحة غير موجودة", text: "ربما تغيّر العنوان، أو لم يعد المشروع منشورًا.", home: "الذهاب إلى الصفحة الرئيسية" },
   failure: { title: "تعذّر تحميل الصفحة", text: "حدث خطأ من جهتنا. حاول مرة أخرى بعد قليل.", retry: "حاول مرة أخرى" },
   maintenance: "تحت الصيانة",
-  setup: "لم يُضبط Supabase بعد. انسخ ‎.env.example إلى ‎.env.local واملأه ثم أعد التشغيل.",
+  setup: "لم يُضبط Firebase بعد. انسخ ‎.env.example إلى ‎.env.local واملأه ثم أعد التشغيل.",
 };

@@ -4,11 +4,12 @@ import { ProjectForm } from "@/components/admin/project-form";
 import { Badge } from "@/components/ui/badge";
 import { getAdminI18n } from "@/i18n/admin-server";
 import { requireAdmin } from "@/lib/auth/admin";
-import { PROJECT_SELECT } from "@/lib/content";
 import { mediaRefOf } from "@/lib/media-store";
+import { mediaByIds, ordered, rowOf } from "@/lib/store";
 import { uuid } from "@/lib/validations/shared";
+import type { ProjectDoc, ProjectText } from "@/types/content";
 
-const blankText = {
+const blankText: ProjectText = {
   title: "", short_description: "", content: [], problem: "", solution: "", features: [], responsibilities: [], process: [],
   challenges: [], duration: "", seo_title: "", seo_description: "",
 };
@@ -20,20 +21,10 @@ export default async function ProjectEditorPage({ params }: PageProps<"/admin/pr
   const isNew = id === "new";
   if (!isNew && !uuid.safeParse(id).success) notFound();
 
-  const [categories, project] = await Promise.all([
-    db.from("categories").select("id, category_translations(locale, name)").order("sort_order"),
-    isNew ? null : db.from("projects").select(PROJECT_SELECT).eq("id", id).maybeSingle(),
-  ]);
-  const error = categories.error ?? project?.error;
-  if (error) throw new Error(error.message);
-  const p = project?.data;
+  const [categories, found] = await Promise.all([ordered(db, "categories"), isNew ? null : db.collection("projects").doc(id).get()]);
+  const p = found && rowOf<ProjectDoc>(found);
   if (!isNew && !p) notFound();
-
-  const textFor = (l: "en" | "ar") => {
-    const row = p?.project_translations.find((x) => x.locale === l);
-    if (!row) return structuredClone(blankText);
-    return Object.fromEntries(Object.keys(blankText).map((key) => [key, row[key as keyof typeof blankText]]));
-  };
+  const media = await mediaByIds(db, p?.images.map((i) => i.media_id) ?? []);
   const values = {
     id: p?.id,
     slug: p?.slug ?? "",
@@ -47,15 +38,13 @@ export default async function ProjectEditorPage({ params }: PageProps<"/admin/pr
     google_play_url: p?.google_play_url ?? "",
     app_store_url: p?.app_store_url ?? "",
     github_url: p?.github_url ?? "",
-    images: (p?.project_images ?? [])
-      .toSorted((a, b) => a.sort_order - b.sort_order)
-      .flatMap((i) => {
-        const media = mediaRefOf(i.media);
-        return media ? [{ media, is_cover: i.is_cover, alt_en: i.alt_en, alt_ar: i.alt_ar }] : [];
-      }),
-    translations: { en: textFor("en"), ar: textFor("ar") },
+    images: (p?.images ?? []).flatMap(({ media_id, ...i }) => {
+      const ref = mediaRefOf(media.get(media_id));
+      return ref ? [{ ...i, media: ref }] : [];
+    }),
+    translations: p?.translations ?? { en: structuredClone(blankText), ar: structuredClone(blankText) },
   };
-  const title = p?.project_translations.find((x) => x.locale === locale)?.title || p?.slug;
+  const title = p?.translations[locale].title || p?.slug;
   return (
     <>
       <PageTitle title={title ?? t("newProject")}>
@@ -70,7 +59,7 @@ export default async function ProjectEditorPage({ params }: PageProps<"/admin/pr
       <ProjectForm
         key={id}
         values={values}
-        categories={categories.data!.map((c) => ({ id: c.id, name: (c.category_translations.find((x) => x.locale === locale) ?? c.category_translations[0])?.name ?? "" }))}
+        categories={categories.map((c) => ({ id: c.id, name: c.translations[locale].name }))}
       />
     </>
   );

@@ -3,11 +3,11 @@
 export const MB = 1024 * 1024;
 export const mediaKinds = {
   image: {
-    bucket: "media",
+    area: "media",
     maxBytes: 10 * MB,
     types: { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif", "image/gif": "gif", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico" } as Record<string, string>,
   },
-  document: { bucket: "documents", maxBytes: 20 * MB, types: { "application/pdf": "pdf" } as Record<string, string> },
+  document: { area: "documents", maxBytes: 20 * MB, types: { "application/pdf": "pdf" } as Record<string, string> },
 } as const;
 export type MediaKind = keyof typeof mediaKinds;
 export const folders = ["general", "projects", "brand", "profile", "testimonials", "documents"] as const;

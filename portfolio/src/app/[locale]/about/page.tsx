@@ -38,7 +38,7 @@ export default async function AboutPage({ params }: PageProps<"/[locale]/about">
           {text.about_introduction && <Prose text={text.about_introduction} className="mt-6 max-w-2xl [&_p]:text-[1.25rem] [&_p]:text-ink" />}
           <AvailabilityStatus value={settings.availability} note={text.availability_note} t={t} className="mt-7" />
           {cv && (
-            <a href={`${cv}?download=`} className={cn(buttonVariants({ size: "lg" }), "mt-8")}><Download />{t.cta.cv}</a>
+            <a href={cv} className={cn(buttonVariants({ size: "lg" }), "mt-8")}><Download />{t.cta.cv}</a>
           )}
         </div>
         {settings.profileImage && (

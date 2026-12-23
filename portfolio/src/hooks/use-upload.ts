@@ -15,7 +15,6 @@ function put(url: string, file: File, onProgress: (percent: number) => void) {
     request.onerror = () => reject(new Error("network"));
     request.open("PUT", url);
     request.setRequestHeader("Content-Type", file.type);
-    request.setRequestHeader("Cache-Control", "max-age=31536000");
     request.send(file);
   });
 }
@@ -49,7 +48,7 @@ export function useUpload(folder: Folder, onUploaded: (item: MediaItem) => void,
             continue;
           }
           await put(ticket.data.url, file, (progress) => patch({ progress }));
-          const saved = await finalizeUpload({ bucket: ticket.data.bucket, path: ticket.data.path, name: file.name, folder, ...(await dimensions(file)) });
+          const saved = await finalizeUpload({ path: ticket.data.path, name: file.name, folder, ...(await dimensions(file)) });
           if (!saved.ok) {
             patch({ error: saved.error });
             continue;

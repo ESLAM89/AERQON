@@ -1,9 +1,9 @@
 import "server-only";
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Firestore, Query } from "firebase-admin/firestore";
 import { countryCodes } from "@/lib/countries";
-import { likePattern } from "@/lib/text";
+import { rowOf } from "@/lib/store";
 import { inquiryStatuses, projectTypes, type InquiryStatus } from "@/lib/validations/inquiry";
-import type { Database } from "@/types/database";
+import type { InquiryDoc } from "@/types/content";
 
 export type InquiryFilters = { q: string; status: string; country: string; type: string; from: string; to: string };
 
@@ -24,16 +24,27 @@ export function readInquiryFilters(get: (key: string) => unknown): InquiryFilter
   };
 }
 
-export function inquiryQuery(db: SupabaseClient<Database>, f: InquiryFilters) {
-  let query = db.from("inquiries").select("*", { count: "exact" }).order("created_at", { ascending: false });
-  if (f.q) {
-    const term = likePattern(f.q);
-    query = query.or(["name", "company", "email", "phone", "message"].map((c) => `${c}.ilike.${term}`).join(","));
+/**
+ * Newest first. Firestore cannot search inside text, so with any filter other than
+ * dates the matching happens here, over the inquiries of the chosen period.
+ */
+export async function findInquiries(db: Firestore, f: InquiryFilters, page?: { offset: number; limit: number }) {
+  let query: Query = db.collection("inquiries").orderBy("created_at", "desc");
+  if (f.from) query = query.where("created_at", ">=", `${f.from}T00:00:00.000Z`);
+  if (f.to) query = query.where("created_at", "<", new Date(Date.parse(f.to) + 86_400_000).toISOString());
+  const read = async (q: Query) => (await q.get()).docs.map((d) => rowOf<InquiryDoc>(d)!);
+
+  if (page && !f.q && !f.status && !f.country && !f.type) {
+    const [rows, count] = await Promise.all([read(query.offset(page.offset).limit(page.limit)), query.count().get()]);
+    return { rows, total: count.data().count };
   }
-  if (f.status) query = query.eq("status", f.status as InquiryStatus);
-  if (f.country) query = query.eq("country", f.country);
-  if (f.type) query = query.eq("project_type", f.type);
-  if (f.from) query = query.gte("created_at", `${f.from}T00:00:00Z`);
-  if (f.to) query = query.lt("created_at", new Date(Date.parse(f.to) + 86_400_000).toISOString());
-  return query;
+  const term = f.q.toLowerCase();
+  const matches = (await read(query)).filter(
+    (i) =>
+      (!f.status || i.status === f.status) &&
+      (!f.country || i.country === f.country) &&
+      (!f.type || i.project_type === f.type) &&
+      (!term || [i.name, i.company, i.email, i.phone, i.message].some((v) => v.toLowerCase().includes(term))),
+  );
+  return { rows: page ? matches.slice(page.offset, page.offset + page.limit) : matches, total: matches.length };
 }

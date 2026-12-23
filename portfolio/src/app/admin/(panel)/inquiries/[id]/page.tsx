@@ -10,20 +10,19 @@ import { getAdminI18n } from "@/i18n/admin-server";
 import { localeNames } from "@/i18n/config";
 import { requireAdmin } from "@/lib/auth/admin";
 import { countryName } from "@/lib/countries";
+import { rowOf } from "@/lib/store";
 import { uuid } from "@/lib/validations/shared";
+import type { InquiryDoc, NoteDoc } from "@/types/content";
 
 export default async function InquiryPage({ params }: PageProps<"/admin/inquiries/[id]">) {
   const { db } = await requireAdmin();
   const [{ id }, { locale, t }] = await Promise.all([params, getAdminI18n()]);
   if (!uuid.safeParse(id).success) notFound();
-  const [inquiry, notes] = await Promise.all([
-    db.from("inquiries").select("*").eq("id", id).maybeSingle(),
-    db.from("inquiry_notes").select("id, body, created_at").eq("inquiry_id", id).order("created_at", { ascending: false }),
-  ]);
-  const error = inquiry.error ?? notes.error;
-  if (error) throw new Error(error.message);
-  const i = inquiry.data;
+  const ref = db.collection("inquiries").doc(id);
+  const [inquiry, noteDocs] = await Promise.all([ref.get(), ref.collection("notes").orderBy("created_at", "desc").get()]);
+  const i = rowOf<InquiryDoc>(inquiry);
   if (!i) notFound();
+  const notes = noteDocs.docs.map((d) => rowOf<NoteDoc>(d)!);
   const c = getDictionary(locale).contact;
   const digits = i.phone.replace(/\D/g, "").replace(/^00/, "");
   const facts: [string, React.ReactNode][] = [
@@ -51,7 +50,7 @@ export default async function InquiryPage({ params }: PageProps<"/admin/inquirie
               {digits.length >= 8 && <Button asChild variant="outline"><a href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer"><BrandIcon name="whatsapp" className="size-4" />{t("whatsapp")}</a></Button>}
             </div>
           </section>
-          <InquiryNotes inquiryId={i.id} notes={notes.data!} />
+          <InquiryNotes inquiryId={i.id} notes={notes} />
         </div>
         <div className="space-y-5 max-lg:row-start-1">
           <InquiryControls id={i.id} status={i.status} />

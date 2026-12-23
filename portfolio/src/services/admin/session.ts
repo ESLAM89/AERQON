@@ -1,28 +1,30 @@
 "use server";
-import { createClient } from "@supabase/supabase-js";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ActionError, adminAction, type ActionResult } from "@/lib/auth/action";
-import { supabaseKey, supabaseUrl } from "@/lib/env";
+import { isOwner } from "@/lib/auth/admin";
+import { SESSION_COOKIE, SESSION_SECONDS, sessionOptions } from "@/lib/auth/session-cookie";
+import { auth, verifyPassword } from "@/lib/firebase";
 import { withinLimit } from "@/lib/rate-limit";
-import { sessionClient } from "@/lib/supabase/server";
 
 const credentials = z.object({ email: z.email(), password: z.string().min(1).max(200) });
+
+async function startSession(idToken: string) {
+  const session = await auth().createSessionCookie(idToken, { expiresIn: SESSION_SECONDS * 1000 });
+  (await cookies()).set(SESSION_COOKIE, session, { ...sessionOptions, maxAge: SESSION_SECONDS });
+}
 
 export async function signIn(input: { email: string; password: string }): Promise<ActionResult> {
   const parsed = credentials.safeParse(input);
   if (!parsed.success) return { ok: false, error: "credentials" };
   try {
     if (!(await withinLimit("login", 10, 900))) return { ok: false, error: "rateLimited" };
-    const db = await sessionClient();
-    const { error } = await db.auth.signInWithPassword(parsed.data);
-    if (error) return { ok: false, error: "credentials" };
-    const { data: isAdmin } = await db.rpc("is_admin");
-    if (!isAdmin) {
-      // Same answer as a wrong password: say nothing about which accounts exist.
-      await db.auth.signOut();
-      return { ok: false, error: "credentials" };
-    }
+    const check = await verifyPassword(parsed.data.email, parsed.data.password);
+    if (!check.ok) return { ok: false, error: check.reason };
+    // Same answer as a wrong password: say nothing about which accounts exist.
+    if (!(await isOwner(check.uid))) return { ok: false, error: "credentials" };
+    await startSession(check.idToken);
   } catch (error) {
     console.error("signIn failed", error);
     return { ok: false, error: "server" };
@@ -31,8 +33,7 @@ export async function signIn(input: { email: string; password: string }): Promis
 }
 
 export async function signOut() {
-  const db = await sessionClient();
-  await db.auth.signOut();
+  (await cookies()).set(SESSION_COOKIE, "", { ...sessionOptions, maxAge: 0 });
   redirect("/admin/login");
 }
 
@@ -40,15 +41,16 @@ export async function changePassword(input: { current: string; next: string }) {
   return adminAction(
     z.object({ current: z.string().min(1).max(200), next: z.string().min(12).max(200) }),
     input,
-    async ({ current, next }, { db, user }) => {
+    async ({ current, next }, { user }) => {
       if (!(await withinLimit("password", 10, 900))) throw new ActionError("rateLimited");
-      // A throwaway client checks the current password without touching this session.
-      const probe = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false } });
-      const check = await probe.auth.signInWithPassword({ email: user.email!, password: current });
-      if (check.error) throw new ActionError("wrongPassword");
-      await probe.auth.signOut({ scope: "local" });
-      const { error } = await db.auth.updateUser({ password: next });
-      if (error) throw error.code === "weak_password" || error.code === "same_password" ? new ActionError("weakPassword") : error;
+      const check = await verifyPassword(user.email, current);
+      if (!check.ok) throw new ActionError(check.reason === "credentials" ? "wrongPassword" : check.reason);
+      if (current === next) throw new ActionError("weakPassword");
+      await auth().updateUser(user.id, { password: next });
+      // That ended every session, on every device. Start a new one on this device.
+      await auth().revokeRefreshTokens(user.id);
+      const again = await verifyPassword(user.email, next);
+      if (again.ok) await startSession(again.idToken);
       return null;
     },
     { refreshSite: false },

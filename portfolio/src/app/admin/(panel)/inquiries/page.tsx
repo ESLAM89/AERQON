@@ -8,7 +8,7 @@ import { getDictionary } from "@/i18n";
 import { getAdminI18n } from "@/i18n/admin-server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { countryName, countryOptions } from "@/lib/countries";
-import { inquiryQuery, readInquiryFilters } from "@/lib/inquiry-query";
+import { findInquiries, readInquiryFilters } from "@/lib/inquiry-query";
 import { inquiryStatuses, projectTypes, type InquiryStatus } from "@/lib/validations/inquiry";
 
 const PAGE = 20;
@@ -19,13 +19,11 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/admin/
   const [{ locale, t }, query] = await Promise.all([getAdminI18n(), searchParams]);
   const filters = readInquiryFilters((key) => query[key]);
   const page = Math.max(1, Number.parseInt(String(query.page ?? ""), 10) || 1);
-  const { data, count, error } = await inquiryQuery(db, filters).range((page - 1) * PAGE, page * PAGE - 1);
-  if (error && error.code !== "PGRST103") throw new Error(error.message);
-  const rows = data ?? [];
+  const { rows, total } = await findInquiries(db, filters, { offset: (page - 1) * PAGE, limit: PAGE });
   const types = getDictionary(locale).contact.types as Record<string, string>;
   const active = Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
   const filtered = Object.keys(active).length > 0;
-  const pages = Math.max(1, Math.ceil((count ?? 0) / PAGE));
+  const pages = Math.max(1, Math.ceil(total / PAGE));
   const link = (n: number) => `?${new URLSearchParams({ ...active, page: String(n) })}`;
   const countries = countryOptions(locale);
 
@@ -49,7 +47,7 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/admin/
         <div className="mt-3 flex items-center gap-2">
           <Button type="submit" size="sm">{t("apply")}</Button>
           {filtered && <Button asChild variant="ghost" size="sm"><Link href="/admin/inquiries">{t("clear")}</Link></Button>}
-          <span className="ms-auto text-sm text-muted">{t("results", { n: count ?? 0 })}</span>
+          <span className="ms-auto text-sm text-muted">{t("results", { n: total })}</span>
         </div>
       </form>
 

@@ -1,12 +1,15 @@
 "use server";
+import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { isLocale } from "@/i18n/config";
 import { getSettings } from "@/lib/content";
 import { countryCodes } from "@/lib/countries";
 import { notifyOwner } from "@/lib/notify";
 import { withinLimit } from "@/lib/rate-limit";
-import { serviceClient } from "@/lib/supabase/service";
+import { firestore } from "@/lib/firebase";
+import { now } from "@/lib/store";
 import { inquirySchema, type InquiryInput } from "@/lib/validations/inquiry";
+import type { InquiryDoc } from "@/types/content";
 
 type Result = { ok: true } | { ok: false; error: "invalid" | "rateLimited" | "server" };
 
@@ -24,10 +27,11 @@ export async function submitInquiry(input: InquiryInput, meta: { locale: string;
     if (!(await withinLimit("inquiry", 5, 3600)) || !(await withinLimit("inquiry-all", 200, 86400, "all")))
       return { ok: false, error: "rateLimited" };
 
-    const { data, error } = await serviceClient().from("inquiries").insert({ ...parsed.data, locale: meta.locale }).select("id").single();
-    if (error) throw new Error(error.message);
+    const id = randomUUID();
+    const doc: InquiryDoc = { ...parsed.data, locale: meta.locale, status: "new", is_read: false, created_at: now(), updated_at: now() };
+    await firestore().collection("inquiries").doc(id).create(doc);
 
-    after(() => notifyOwner(data.id, parsed.data));
+    after(() => notifyOwner(id, parsed.data));
     return { ok: true };
   } catch (error) {
     console.error("submitInquiry failed", error);

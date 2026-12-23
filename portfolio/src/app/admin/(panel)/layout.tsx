@@ -3,6 +3,6 @@ import { requireAdmin } from "@/lib/auth/admin";
 
 export default async function PanelLayout({ children }: { children: React.ReactNode }) {
   const { db, user } = await requireAdmin();
-  const { count } = await db.from("inquiries").select("id", { count: "exact", head: true }).eq("is_read", false);
-  return <AdminShell email={user.email ?? ""} unread={count ?? 0}>{children}</AdminShell>;
+  const unread = await db.collection("inquiries").where("is_read", "==", false).count().get();
+  return <AdminShell email={user.email} unread={unread.data().count}>{children}</AdminShell>;
 }

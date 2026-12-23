@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
-const supabase = process.env.NEXT_PUBLIC_SUPABASE_URL ? new URL(process.env.NEXT_PUBLIC_SUPABASE_URL) : null;
-const isLocal = supabase ? ["127.0.0.1", "localhost"].includes(supabase.hostname) : false;
+// Where uploaded images come from: the emulator on this machine, or this project's own bucket.
+const emulator = !process.env.VERCEL && process.env.FIREBASE_STORAGE_EMULATOR_HOST ? new URL(`http://${process.env.FIREBASE_STORAGE_EMULATOR_HOST}`) : null;
+const bucket = process.env.FIREBASE_STORAGE_BUCKET || (emulator && "demo-portfolio.firebasestorage.app");
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -11,18 +12,18 @@ const nextConfig: NextConfig = {
   },
   images: {
     formats: ["image/avif", "image/webp"],
-    remotePatterns: supabase
+    remotePatterns: bucket
       ? [
           {
-            protocol: supabase.protocol === "http:" ? "http" : "https",
-            hostname: supabase.hostname,
-            port: supabase.port,
-            pathname: "/storage/v1/object/public/**",
+            protocol: emulator ? "http" : "https",
+            hostname: emulator?.hostname ?? "firebasestorage.googleapis.com",
+            port: emulator?.port ?? "",
+            pathname: `/v0/b/${bucket}/o/**`,
           },
         ]
       : [],
-    // Only for a Supabase stack on this machine; never enabled for a hosted project.
-    dangerouslyAllowLocalIP: isLocal,
+    // Only for the emulator on this machine; never enabled for a hosted project.
+    dangerouslyAllowLocalIP: Boolean(emulator),
   },
   async headers() {
     return [

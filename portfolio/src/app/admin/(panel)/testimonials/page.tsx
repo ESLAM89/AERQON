@@ -1,20 +1,15 @@
 import { TestimonialsManager } from "@/components/admin/collections";
-import { translationsOf } from "@/lib/admin-forms";
 import { requireAdmin } from "@/lib/auth/admin";
-import { MEDIA_COLUMNS } from "@/lib/content";
 import { mediaRefOf } from "@/lib/media-store";
+import { mediaByIds, ordered } from "@/lib/store";
 
 export default async function TestimonialsPage() {
   const { db } = await requireAdmin();
-  const { data, error } = await db.from("testimonials").select(`id, is_featured, is_visible, image:media_library(${MEDIA_COLUMNS}), testimonial_translations(*)`).order("sort_order");
-  if (error) throw new Error(error.message);
+  const testimonials = await ordered(db, "testimonials");
+  const media = await mediaByIds(db, testimonials.map((x) => x.image_id));
   return (
     <TestimonialsManager
-      rows={data.map(({ testimonial_translations, image, ...x }) => ({
-        ...x,
-        image: mediaRefOf(image),
-        translations: translationsOf(testimonial_translations, { client_name: "", company: "", position: "", content: "" }),
-      }))}
+      rows={testimonials.map(({ id, is_featured, is_visible, image_id, translations }) => ({ id, is_featured, is_visible, translations, image: mediaRefOf(media.get(image_id ?? "")) }))}
     />
   );
 }

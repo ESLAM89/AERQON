@@ -1,8 +1,8 @@
 import "server-only";
 import { updateTag } from "next/cache";
 import type { z } from "zod";
-import { getAdmin } from "@/lib/auth/admin";
-import { CONTENT_TAG } from "@/lib/supabase/public";
+import { getAdmin, type Admin } from "@/lib/auth/admin";
+import { CONTENT_TAG } from "@/lib/firebase";
 
 export type ErrorCode =
   | "unauthorized" | "invalid" | "server" | "slugTaken" | "duplicate" | "inUse" | "publishIncomplete"
@@ -16,22 +16,12 @@ export class ActionError extends Error {
   }
 }
 
-type DbError = { code?: string; message: string };
-export function throwDb(error: DbError | null): void {
-  if (!error) return;
-  if (error.code === "23505") throw new ActionError(error.message.includes("slug") ? "slugTaken" : "duplicate");
-  if (error.code === "23503" || error.message.includes("category_in_use")) throw new ActionError("inUse");
-  if (error.message.includes("publish_incomplete")) throw new ActionError("publishIncomplete");
-  if (error.code === "P0002" || error.code === "PGRST116") throw new ActionError("notFound");
-  if (error.code === "42501") throw new ActionError("unauthorized");
-  throw new Error(`${error.code ?? ""} ${error.message}`);
-}
-
-type Admin = NonNullable<Awaited<ReturnType<typeof getAdmin>>>;
+const NOT_FOUND = 5; // gRPC status: an update or delete of a document that is gone.
 
 /**
  * Every dashboard action runs through here: verify the owner, validate the input,
- * do the work as that user (row level security still applies), refresh the public site.
+ * do the work, refresh the public site. The database client has full access, so this
+ * check is the authorization: never use firestore() in an action outside of it.
  */
 export async function adminAction<S extends z.ZodType, T>(
   schema: S,
@@ -49,6 +39,7 @@ export async function adminAction<S extends z.ZodType, T>(
     return { ok: true, data };
   } catch (error) {
     if (error instanceof ActionError) return { ok: false, error: error.code };
+    if ((error as { code?: unknown })?.code === NOT_FOUND) return { ok: false, error: "notFound" };
     console.error("Admin action failed", error);
     return { ok: false, error: "server" };
   }

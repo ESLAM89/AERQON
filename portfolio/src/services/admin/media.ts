@@ -1,34 +1,40 @@
 "use server";
 import { randomUUID } from "node:crypto";
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { z } from "zod";
-import { ActionError, adminAction, throwDb } from "@/lib/auth/action";
-import { fileUrl } from "@/lib/content";
+import { ActionError, adminAction } from "@/lib/auth/action";
+import { siteUrl } from "@/lib/env";
+import { files } from "@/lib/firebase";
 import { checkFile, folders, kindOf, mediaKinds, sniffExtension, type MediaItem } from "@/lib/media";
-import { queryMedia, removeMedia } from "@/lib/media-store";
+import { queryMedia, removeMedia, toMediaItem } from "@/lib/media-store";
+import { now } from "@/lib/store";
 import { uuid } from "@/lib/validations/shared";
+import type { MediaDoc } from "@/types/content";
 
 /** Step 1: check the request and hand out a one-time address for this exact path. */
 export async function createUpload(input: { type: string; size: number; folder: string }) {
   return adminAction(
     z.object({ type: z.string(), size: z.number().int(), folder: z.enum(folders) }),
     input,
-    async ({ type, size, folder }, { db }) => {
+    async ({ type, size, folder }) => {
       const problem = checkFile({ type, size });
       if (problem) throw new ActionError(problem);
       const rule = mediaKinds[kindOf(type)!];
-      const path = `${folder}/${new Date().toISOString().slice(0, 7)}/${randomUUID()}.${rule.types[type]}`;
-      const { data, error } = await db.storage.from(rule.bucket).createSignedUploadUrl(path);
-      if (error) throw error;
-      return { bucket: rule.bucket, path, url: data.signedUrl };
+      const path = `${rule.area}/${folder}/${new Date().toISOString().slice(0, 7)}/${randomUUID()}.${rule.types[type]}`;
+      // Google answers the browser's upload only for the page this address was made for.
+      const [url] = await files().file(path).createResumableUpload({
+        origin: (await headers()).get("origin") ?? siteUrl,
+        metadata: { contentType: type, contentLength: size, cacheControl: "public, max-age=31536000, immutable" },
+      });
+      return { path, url };
     },
     { refreshSite: false },
   );
 }
 
 const finalize = z.object({
-  bucket: z.enum(["media", "documents"]),
-  path: z.string().regex(/^[a-z]+\/\d{4}-\d{2}\/[0-9a-f-]{36}\.[a-z]{3,4}$/),
+  path: z.string().regex(/^(media|documents)\/[a-z]+\/\d{4}-\d{2}\/[0-9a-f-]{36}\.[a-z]{3,4}$/),
   name: z.string().trim().min(1).transform((v) => v.slice(0, 200)),
   folder: z.enum(folders),
   width: z.number().int().positive().nullable(),
@@ -40,30 +46,31 @@ export async function finalizeUpload(input: z.input<typeof finalize>) {
   return adminAction(
     finalize,
     input,
-    async ({ bucket, path, name, folder, width, height }, { db, user }): Promise<MediaItem> => {
-      const files = db.storage.from(bucket);
-      const { data: info, error } = await files.info(path);
-      if (error || !info) throw new ActionError("upload");
+    async ({ path, name, folder, width, height }, { db }): Promise<MediaItem> => {
+      const file = files().file(path);
+      if (!(await file.exists())[0]) throw new ActionError("upload");
+      const [info] = await file.getMetadata();
       const mime = info.contentType ?? "";
-      const size = info.size ?? 0;
-      const head = await fetch(fileUrl({ bucket, path }), { headers: { Range: "bytes=0-63" }, cache: "no-store" });
-      const actual = sniffExtension(new Uint8Array(await head.arrayBuffer()).slice(0, 64));
+      const size = Number(info.size ?? 0);
+      const [head] = await file.download({ start: 0, end: 63, validation: false });
+      const actual = sniffExtension(new Uint8Array(head).slice(0, 64));
       const kind = kindOf(mime);
       const problem = checkFile({ type: mime, size }) ?? (kind && mediaKinds[kind].types[mime] === actual ? null : "fileType");
       if (problem) {
-        await files.remove([path]);
+        await file.delete({ ignoreNotFound: true });
         throw new ActionError(problem);
       }
-      const row = await db
-        .from("media_library")
-        .insert({ bucket, path, file_name: name, mime_type: mime, size_bytes: size, width, height, folder, uploaded_by: user.id })
-        .select("id, created_at")
-        .single();
-      if (row.error) {
-        await files.remove([path]);
-        throwDb(row.error);
+      const row: MediaDoc = { path, file_name: name, mime_type: mime, size_bytes: size, width, height, folder, created_at: now(), updated_at: now() };
+      const id = randomUUID();
+      try {
+        // Images open in the page; a CV is saved under its own name.
+        if (kind === "document") await file.setMetadata({ contentDisposition: `attachment; filename*=UTF-8''${encodeURIComponent(name)}` });
+        await db.collection("media_library").doc(id).create(row);
+      } catch (error) {
+        await file.delete({ ignoreNotFound: true });
+        throw error;
       }
-      return { id: row.data!.id, url: fileUrl({ bucket, path }), name, mime, size, folder, width, height, createdAt: row.data!.created_at, inUse: false };
+      return toMediaItem({ ...row, id }, false);
     },
     { refreshSite: false },
   );
