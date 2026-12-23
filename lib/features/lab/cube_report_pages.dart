@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:aerqon/core/config/app_config.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/export/branded_pdf.dart';
 import '../../core/export/branding_provider.dart';
@@ -295,7 +296,7 @@ class _CubeReportEditorPageState extends ConsumerState<CubeReportEditorPage> {
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'drive', child: Text('حفظ PDF على Google Drive')),
-            const PopupMenuItem(value: 'cloud', child: Text('حفظ PDF في سحابة الشركة')),
+            if (AppConfig.documentsArchive) const PopupMenuItem(value: 'cloud', child: Text('حفظ PDF في سحابة الشركة')),
             const PopupMenuItem(value: 'brand', child: Text('الشعار وختم المعمل')),
             const PopupMenuDivider(),
             for (final e in reportStatus.entries) PopupMenuItem(value: e.key, child: Text('الحالة: ${e.value}')),

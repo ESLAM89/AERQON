@@ -172,6 +172,7 @@ class _NoAccessPageState extends ConsumerState<NoAccessPage> {
                 POutlinedButton(onPressed: () => ref.invalidate(membershipsProvider), child: const Text('تحديث')),
                 const SizedBox(height: 8),
                 TextButton(onPressed: () => ref.read(authRepositoryProvider).signOut(), child: const Text('تسجيل الخروج')),
+                TextButton(onPressed: () => context.push('/account'), child: const Text('حذف الحساب', style: TextStyle(color: AppColors.danger))),
               ]),
             ),
           ),

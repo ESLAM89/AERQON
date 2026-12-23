@@ -276,3 +276,46 @@ test('app releases: everyone signed in reads, only the platform owner publishes'
   await assertFails(setDoc(doc(as('mgrA'), 'appReleases/4'), { version: '0.4.0', build: 4 }));
   await assertSucceeds(setDoc(doc(as('dev'), 'appReleases/4'), { version: '0.4.0', build: 4 }));
 });
+
+// ---------------------------------------------------------------- account and company deletion
+
+test('account deletion: a user deletes only his own profile, memberships and join requests', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'users/accA'), { email: 'accA@x.com' });
+    await setDoc(doc(db, 'users/mgrB'), { email: 'mgrB@x.com' });
+    await setDoc(doc(db, `stations/${B}/joinRequests/accA`), { uid: 'accA', status: 'pending' });
+  });
+  const db = as('accA');
+  // finds his memberships and requests everywhere
+  const mine = await getDocs(query(collectionGroup(db, 'members'), where('uid', '==', 'accA')));
+  if (mine.size !== 1) throw new Error(`expected 1 membership, got ${mine.size}`);
+  await assertSucceeds(getDocs(query(collectionGroup(db, 'joinRequests'), where('uid', '==', 'accA'))));
+  await assertSucceeds(deleteDoc(doc(db, `stations/${A}/members/accA`)));
+  await assertSucceeds(deleteDoc(doc(db, `stations/${B}/joinRequests/accA`)));
+  await assertSucceeds(deleteDoc(doc(db, 'users/accA')));
+  // never someone else's
+  await assertFails(deleteDoc(doc(db, `stations/${A}/members/exeA`)));
+  await assertFails(deleteDoc(doc(db, 'users/mgrB')));
+});
+
+test('company deletion: only the creator, only after starting it, and only his own company', async () => {
+  // before starting, the creator still cannot delete records
+  await assertFails(deleteDoc(doc(as('mgrA'), `stations/${A}/treasury/t1`)));
+  // another member cannot start it, nor can the creator set anything else with it
+  await assertFails(updateDoc(doc(as('accA'), `stations/${A}`), { deletingBy: 'accA', deletingAt: serverTimestamp() }));
+  await assertFails(updateDoc(doc(as('mgrA'), `stations/${A}`), { deletingBy: 'mgrA', deletingAt: serverTimestamp(), plan: 'paid', paidUntil: null }));
+  await assertFails(updateDoc(doc(as('mgrB'), `stations/${A}`), { deletingBy: 'mgrB', deletingAt: serverTimestamp() }));
+  // the creator starts it
+  await assertSucceeds(updateDoc(doc(as('mgrA'), `stations/${A}`), { deletingBy: 'mgrA', deletingAt: serverTimestamp() }));
+  // now he reads and deletes every record, other members still cannot
+  await assertFails(deleteDoc(doc(as('accA'), `stations/${A}/treasury/t1`)));
+  await assertSucceeds(getDocs(collection(as('mgrA'), `stations/${A}/postings`)));
+  for (const p of ['treasury/t1', 'tickets/k1', 'customers/c1', 'settings/company', 'meta/treasury', 'members/accA', 'members/mgrA']) {
+    await assertSucceeds(deleteDoc(doc(as('mgrA'), `stations/${A}/${p}`)));
+  }
+  await assertSucceeds(deleteDoc(doc(as('mgrA'), `stations/${A}`)));
+  // and nothing of company B
+  await assertFails(deleteDoc(doc(as('mgrA'), `stations/${B}/treasury/t1`)));
+  await assertFails(deleteDoc(doc(as('mgrA'), `stations/${B}`)));
+});

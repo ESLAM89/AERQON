@@ -9,13 +9,17 @@ class AppConfig {
   static const trialMaxTickets = 50;
   static const currency = 'ج.م';
   /// Shown at the bottom of the settings screen: confirms which build is running on the device.
-  static const build = '2026.12.18b (قراءة البيانات بالفترات بدون حدود)';
+  static const build = '2026.12.23 (حذف الحساب والشركة + إخفاء الأرشيف)';
   /// true only after the Cloud Functions in functions/ are deployed (needs the Firebase Blaze plan).
   /// While false (free Spark plan) the accounting is computed in the app and the "build books" button is hidden.
   static const serverBooks = false;
   /// true only when Cloud Storage for Firebase is enabled (needs the Blaze plan). While false, files saved to
   /// the company archive are kept inside Firestore in chunks (see BlobStore), which works on the free plan.
   static const cloudStorage = false;
+
+  /// The company documents archive (export -> save to the company cloud). Hidden for now: on the
+  /// free plan the files would eat the daily Firestore quota. Set to true to bring the screen back.
+  static const documentsArchive = false;
   /// Largest file accepted by the archive while it is kept in Firestore.
   static const archiveMaxBytes = 8 * 1024 * 1024;
 }

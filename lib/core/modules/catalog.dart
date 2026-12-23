@@ -84,7 +84,8 @@ const kCategories = <ModuleCategory>[
     AppModule('الكشف المالي الشهري', Icons.calendar_month_rounded, '/reports/monthly', 'reports', keywords: 'خزينة بنوك مقبوضات مدفوعات'),
     AppModule('التحليل واتخاذ القرار', Icons.insights_rounded, '/intelligence', 'intelligence'),
     AppModule('التوصيات والاعتماد', Icons.lightbulb_rounded, '/recommendations', 'intelligence'),
-    AppModule('أرشيف المستندات', Icons.cloud_rounded, '/documents', 'documents', keywords: 'سحابة ملفات تصدير'),
+    if (AppConfig.documentsArchive)
+      AppModule('أرشيف المستندات', Icons.cloud_rounded, '/documents', 'documents', keywords: 'سحابة ملفات تصدير'),
   ]),
   ModuleCategory('admin', 'الإدارة والإعدادات', Icons.admin_panel_settings_rounded, AppColors.primary, [
     AppModule('المستخدمون والصلاحيات', Icons.manage_accounts_rounded, '/users', 'users'),

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:aerqon/core/config/app_config.dart';
 import '../../../core/data/entity_repo.dart';
 import '../../../core/export/export_service.dart';
 import '../../../core/export/export_table.dart';
@@ -595,7 +596,7 @@ class _InvoiceDetailPageState extends ConsumerState<InvoiceDetailPage> {
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'drive', child: Text('حفظ PDF على Google Drive')),
-            const PopupMenuItem(value: 'cloud', child: Text('حفظ PDF في سحابة الشركة')),
+            if (AppConfig.documentsArchive) const PopupMenuItem(value: 'cloud', child: Text('حفظ PDF في سحابة الشركة')),
             const PopupMenuItem(value: 'json', child: Text('تصدير JSON لأداة التوقيع (ETA)')),
             if (status == 'issued' && inv.s('documentType') == 'I') const PopupMenuItem(value: 'credit', child: Text('إصدار إشعار دائن')),
             if (etaSt == 'valid' || etaSt == 'submitted') const PopupMenuItem(value: 'etaCancel', child: Text('إلغاء من منظومة الضرائب')),

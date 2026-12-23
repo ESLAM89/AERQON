@@ -22,6 +22,7 @@ import '../../features/inventory/inventory_pages.dart';
 import '../../features/dashboard/presentation/more_page.dart';
 import '../../features/home/apps_page.dart';
 import '../../features/company/backups_page.dart';
+import '../../features/account/account_page.dart';
 import '../../features/platform/platform_admin.dart';
 import '../../features/updates/updates.dart';
 import '../../features/audit/change_requests.dart';
@@ -137,6 +138,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (auth.valueOrNull == null) {
         return (loc == Routes.login || loc == Routes.forgot || loc == Routes.signup) ? null : Routes.login;
       }
+      // deleting the account works with or without a company and with an expired plan
+      if (loc == '/account') return null;
       // the platform developer manages every company without being a member of it
       if (loc.startsWith('/platform') && ref.read(isPlatformAdminProvider).valueOrNull == true) return null;
       final memberships = ref.read(membershipsProvider);
@@ -169,6 +172,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       r(Routes.noAccess, () => const NoAccessPage()),
       r(Routes.dashboard, () => const DashboardPage()),
       r('/more', () => const MorePage()),
+      r('/account', () => const AccountPage()),
       r('/apps', () => const AppsPage()),
       r('/security', () => const AppLockSettingsPage()),
       r('/platform', () => const PlatformPage()),

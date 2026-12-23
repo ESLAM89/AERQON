@@ -73,7 +73,8 @@ class MorePage extends ConsumerWidget {
           tile(Icons.manage_accounts_rounded, 'المستخدمون والصلاحيات', () => context.push('/users'), color: AppColors.violet),
           tile(Icons.backup_rounded, 'النسخ الاحتياطية', () => context.push('/backups'), color: AppColors.success, sub: 'اعمل نسخة بتاريخها، واسترجع أي نسخة'),
         ],
-        tile(Icons.cloud_rounded, 'أرشيف المستندات السحابي', () => context.push('/documents'), color: AppColors.info),
+        if (AppConfig.documentsArchive)
+          tile(Icons.cloud_rounded, 'أرشيف المستندات السحابي', () => context.push('/documents'), color: AppColors.info),
         tile(Icons.system_update_rounded, 'التحديثات', () => context.push('/updates'), color: AppColors.teal, sub: 'النسخة الحالية وآخر التحديثات'),
         if (ref.watch(isPlatformAdminProvider).valueOrNull == true)
           tile(Icons.developer_mode_rounded, 'لوحة المطور', () => context.push('/platform'), color: AppColors.violet, sub: 'تفعيل الباقات والتجربة وصلاحيات كل الشركات'),
@@ -97,6 +98,8 @@ class MorePage extends ConsumerWidget {
           tile(Icons.swap_horiz_rounded, 'تغيير الوظيفة', () => ref.read(activeRoleProvider.notifier).state = null),
         if (memberships.length > 1)
           tile(Icons.business_rounded, 'تغيير الشركة', () => ref.read(selectedTenantProvider.notifier).state = null),
+        tile(Icons.person_remove_rounded, 'حذف الحساب أو الشركة', () => context.push('/account'), color: AppColors.danger,
+            sub: 'حذف حسابك نهائيًا، أو حذف الشركة بكل بياناتها (لمنشئ الشركة)'),
         tile(Icons.logout_rounded, 'تسجيل الخروج', () => ref.read(authRepositoryProvider).signOut(), color: AppColors.danger),
         const SizedBox(height: 8),
         Center(child: Text('${AppConfig.appName} - ${AppConfig.tagline}', style: TextStyle(fontSize: 11, color: AppColors.muted))),

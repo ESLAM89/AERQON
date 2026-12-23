@@ -239,7 +239,7 @@ class _ExportSheetState extends State<_ExportSheet> {
               onSelectionChanged: (s) => setState(() => _format = s.first),
             ),
             const SizedBox(height: 12),
-            for (final t in ExportTarget.values)
+            for (final t in ExportTarget.values.where((t) => t != ExportTarget.cloud || AppConfig.documentsArchive))
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: OutlinedButton.icon(

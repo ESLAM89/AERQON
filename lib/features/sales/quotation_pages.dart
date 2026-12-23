@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:aerqon/core/config/app_config.dart';
 import '../../core/data/entity_repo.dart';
 import '../../core/data/write_util.dart';
 import '../../core/export/branded_pdf.dart';
@@ -317,7 +318,7 @@ class _QuotationEditorPageState extends ConsumerState<QuotationEditorPage> {
           },
           itemBuilder: (_) => [
             const PopupMenuItem(value: 'drive', child: Text('حفظ PDF على Google Drive')),
-            const PopupMenuItem(value: 'cloud', child: Text('حفظ PDF في سحابة الشركة')),
+            if (AppConfig.documentsArchive) const PopupMenuItem(value: 'cloud', child: Text('حفظ PDF في سحابة الشركة')),
             const PopupMenuItem(value: 'tpl', child: Text('حفظ كقالب افتراضي')),
             const PopupMenuItem(value: 'brand', child: Text('الشعار والختم الإلكتروني')),
             const PopupMenuDivider(),

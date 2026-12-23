@@ -17,6 +17,13 @@ service cloud.firestore {
       return get(/databases/$(db)/documents/stations/$(t)).data;
     }
 
+    // The company creator has started deleting the whole company (in-app "حذف الشركة بالكامل").
+    // While this flag is set, they may read and delete every record of it, then the company itself.
+    function wiping(t) {
+      return signedIn() && station(t).ownerUid == request.auth.uid
+        && station(t).get('deletingBy', '') == request.auth.uid;
+    }
+
     // ---- License (set ONLY from the Firebase console / admin tools, never by the app) ----
     // A station without a `plan` field is a legacy station with full access.
     // An independent branch (station with parentId) has no plan of its own: it uses its parent company's.
@@ -140,7 +147,8 @@ service cloud.firestore {
             || request.resource.data.requestedRole in ['generalManager', 'manager', 'lab', 'operations',
                'storekeeper', 'qualityManager', 'accountant', 'fleet', 'reports', 'support', 'execution',
                'financeManager', 'auditor']);
-      allow delete: if false;
+      // account deletion (in-app "حذف الحساب")
+      allow delete: if signedIn() && request.auth.uid == uid;
     }
 
     // Station documents: members read; only a first-time trial can be created by the app.
@@ -162,6 +170,11 @@ service cloud.firestore {
       allow get: if signedIn() && exists(/databases/$(db)/documents/stations/$(t)/branchMembers/$(request.auth.uid));
       // the platform developer activates plans, extends trials and suspends companies
       allow update: if platformAdmin();
+      // the company creator (still its manager) starts deleting the whole company
+      allow update: if owner(t) && resource.data.ownerUid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['deletingBy', 'deletingAt'])
+        && request.resource.data.deletingBy == request.auth.uid
+        && request.resource.data.deletingAt == request.time;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['name', 'status', 'plan', 'trialDays', 'features', 'limits', 'ownerUid', 'createdAt'])
         && request.resource.data.ownerUid == request.auth.uid
@@ -184,7 +197,8 @@ service cloud.firestore {
         && licensed(request.resource.data.parentId)
         && !('parentId' in station(request.resource.data.parentId))
         && existsAfter(/databases/$(db)/documents/stations/$(request.resource.data.parentId)/childStations/$(t));
-      allow delete: if false;
+      // last step of deleting the company, after every record is gone
+      allow delete: if wiping(t);
     }
 
     // Registry of the company's independent branches.
@@ -193,7 +207,8 @@ service cloud.firestore {
       allow create: if owner(t) && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'createdAt'])
         && getAfter(/databases/$(db)/documents/stations/$(c)).data.parentId == t;
       allow update: if owner(t) && request.resource.data.keys().hasOnly(['name', 'ownerUid', 'createdAt']);
-      allow delete: if false;
+      // an independent branch that was deleted leaves the company's list
+      allow delete: if owner(t) && !exists(/databases/$(db)/documents/stations/$(c));
     }
 
     // People working in one of the company's independent branches (lets them read the parent's plan).
@@ -216,6 +231,12 @@ service cloud.firestore {
     // Used at login (collection-group query): a user reads only their own membership docs.
     match /{path=**}/members/{uid} {
       allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      // account deletion: a user removes himself from every company
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    // account deletion: a user finds and removes his own pending join requests
+    match /{path=**}/joinRequests/{uid} {
+      allow read, delete: if signedIn() && resource.data.uid == request.auth.uid;
     }
 
     // Only the station manager grants roles.
@@ -332,16 +353,18 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Everything else in a station, by group. Deleting is never allowed (use active=false / reversing entries).
+    // Everything else in a station, by group. Deleting a single record is never allowed (use active=false /
+    // reversing entries); the only delete is the company creator wiping the whole company.
     // Per-person overrides set by the manager: allowCollections grant, denyCollections refuse.
     function granted(t, c) { return isMember(t) && c in memberDoc(t).get('allowCollections', []); }
     function denied(t, c)  { return isMember(t) && c in memberDoc(t).get('denyCollections', [])
                                 && !roleIn(t, ['generalManager']); }
 
     match /stations/{t}/{coll}/{id} {
-      allow read: if (canRead(t, coll) || granted(t, coll)) && !denied(t, coll);
+      allow read: if ((canRead(t, coll) || granted(t, coll)) && !denied(t, coll)) || wiping(t);
       allow create, update: if ((canWrite(t, coll) || (licensed(t) && granted(t, coll))) && !denied(t, coll));
-      allow delete: if false;
+      // only while the company creator deletes the whole company
+      allow delete: if wiping(t);
     }
   }
 }
