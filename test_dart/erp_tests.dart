@@ -14,6 +14,7 @@ import 'package:aerqon/core/backup/backup_codec.dart';
 import 'package:aerqon/features/exchange/domain/exchange.dart';
 import 'package:aerqon/features/banking/domain/reconcile.dart';
 import 'package:aerqon/features/einvoice/domain/tax.dart';
+import 'package:aerqon/core/import/sheet_reader.dart' as sheet;
 
 int fails = 0;
 void check(String name, bool ok) {
@@ -345,6 +346,31 @@ Future<void> main() async {
       rejected = true;
     }
     check('backup: a non-AERQON file is rejected', rejected);
+  }
+
+  // ---------------- Excel import: reading numbers, dates and names as people type them
+  {
+    check('import: 12,500.50 -> 12500.5', sheet.parseAmount('12,500.50') == 12500.5);
+    check('import: 12.500,50 -> 12500.5', sheet.parseAmount('12.500,50') == 12500.5);
+    check('import: Arabic digits ١٢٬٥٠٠ ج.م -> 12500', sheet.parseAmount('١٢٬٥٠٠ ج.م') == 12500);
+    check('import: (300) -> -300 and 1.250.000 -> 1250000', sheet.parseAmount('(300)') == -300 && sheet.parseAmount('1.250.000') == 1250000);
+    check('import: 2,5 -> 2.5 and empty / dash -> null', sheet.parseAmount('2,5') == 2.5 && sheet.parseAmount('') == null && sheet.parseAmount('-') == null);
+    check('import: 1/9/2026 is 1 September (day first)', sheet.parseDate('1/9/2026') == DateTime(2026, 9, 1));
+    check('import: 2026-09-01, 01.09.26 and ٠١/٠٩/٢٠٢٦', sheet.parseDate('2026-09-01') == DateTime(2026, 9, 1) && sheet.parseDate('01.09.26') == DateTime(2026, 9, 1) && sheet.parseDate('٠١/٠٩/٢٠٢٦') == DateTime(2026, 9, 1));
+    check('import: 9/25/2026 (month first) still understood', sheet.parseDate('9/25/2026') == DateTime(2026, 9, 25));
+    check('import: Excel serial 46266 is a date, 31/2/2026 is not', sheet.parseDate('46266') != null && sheet.parseDate('31/2/2026') == null);
+    check('import: header names match without hamza / ta marbuta / spaces', sheet.normKey('الإجمالي ') == sheet.normKey('الاجمالى') && sheet.normKey('رقم العربية') == sheet.normKey('رقم  العربيه'));
+    check('import: totals lines are not records', sheet.looksLikeTotal(['الإجمالي', '', '5000']) && !sheet.looksLikeTotal(['2026-09-01', 'سولار', '500']));
+    final xlsx = toExcel(const ExportTable(title: 'خزينة', columns: [ExportColumn('التاريخ'), ExportColumn('البيان'), ExportColumn('وارد', numeric: true)], rows: [
+      [null, 'رصيد', 1500.0],
+    ]));
+    final sheets = sheet.readSheets('t.xlsx', xlsx);
+    final rows = sheets.values.first;
+    check('import: reads back an .xlsx made by the app (headers and numbers)', rows.any((r) => r.contains('البيان')) && rows.any((r) => r.contains('1500')));
+    final csv = sheet.readSheets('t.csv', utf8.encode('\uFEFFالتاريخ,المبلغ\n2026-09-01,"1,200"\n'));
+    check('export: CSV text that looks like a formula stays text, numbers untouched',
+        safeCellText('=HYPERLINK("x")') == "'=HYPERLINK(\"x\")" && safeCellText('@SUM(A1)').startsWith("'") && safeCellText('-500') == '-500' && safeCellText('سولار') == 'سولار');
+    check('import: reads CSV with BOM and quoted thousands', csv.values.first[1][1] == '1,200' && sheet.parseAmount(csv.values.first[1][1]) == 1200);
   }
 
   if (fails > 0) exit(1);

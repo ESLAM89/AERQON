@@ -42,6 +42,9 @@ class EntityRepo {
         if (userName.isNotEmpty) 'createdByName': userName,
       };
 
+  /// Creator / branch / time stamp used on every record (for importers that build their own batches).
+  Map<String, dynamic> stamp(Map<String, dynamic> d, [String? collection]) => _stamp(d, collection);
+
   /// Bank movement + running balance of the bank account (atomic increment, safe offline).
   void _bank(WriteBatch b,
       {required String accountId,
@@ -181,10 +184,12 @@ class EntityRepo {
       String? refType,
       String? refId,
       String account = '',
-      DateTime? date}) {
+      DateTime? date,
+      Map<String, dynamic> extra = const {}}) {
     b.set(
         col('treasury').doc(),
         _stamp({
+          ...extra,
           'type': isIn ? 'in' : 'out',
           'statement': statement,
           'person': person,
@@ -252,9 +257,10 @@ class EntityRepo {
       required String person,
       String notes = '',
       String account = '',
-      DateTime? date}) {
+      DateTime? date,
+      Map<String, dynamic> extra = const {}}) {
     final b = _db.batch();
-    _treasury(b, isIn: isIn, statement: statement, amount: amount, person: person, notes: notes, account: account, date: date);
+    _treasury(b, isIn: isIn, statement: statement, amount: amount, person: person, notes: notes, account: account, date: date, extra: extra);
     return softWait(b.commit());
   }
 
@@ -268,12 +274,15 @@ class EntityRepo {
       required DateTime date,
       String notes = '',
       Doc? bankAccount,
-      String reference = ''}) {
+      String reference = '',
+      bool toTreasury = true, // importers turn it off when the treasury sheet already has the cash
+      Map<String, dynamic> extra = const {}}) {
     final pay = col(customer ? 'customerPayments' : 'supplierPayments').doc();
     final b = _db.batch();
     b.set(
         pay,
         _stamp({
+          ...extra,
           if (customer) 'customerId': partyId else 'supplierId': partyId,
           if (customer) 'customerName': partyName else 'supplierName': partyName,
           'amount': amount,
@@ -298,7 +307,7 @@ class EntityRepo {
           refType: pay.parent.id,
           refId: pay.id,
           date: date);
-    } else if (method == 'cash') {
+    } else if (method == 'cash' && toTreasury) {
       _treasury(b,
           isIn: customer,
           statement: customer ? 'تحصيل من عميل' : 'سداد لمورد',
@@ -320,6 +329,7 @@ class EntityRepo {
       required DateTime date,
       double vatRate = 0,
       String supplierInvoiceNo = '',
+      bool toStock = true,
       Map<String, dynamic> extra = const {}}) async {
     final ref = col('purchases').doc();
     final net = qty * unitPrice;
@@ -345,7 +355,7 @@ class EntityRepo {
           'date': Timestamp.fromDate(date),
         }, 'purchases'));
     b.update(col('suppliers').doc(supplier.id), {'totalPurchases': FieldValue.increment(total)});
-    b.update(col('materials').doc(material.id), {'stockQty': FieldValue.increment(qty)});
+    if (toStock) b.update(col('materials').doc(material.id), {'stockQty': FieldValue.increment(qty)});
     await softWait(b.commit());
     return ref.id;
   }

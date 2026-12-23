@@ -71,6 +71,7 @@ class MorePage extends ConsumerWidget {
           tile(Icons.domain_rounded, 'بيانات الشركة والضرائب', () => context.push('/company'), sub: 'السجل التجاري، رقم التسجيل الضريبي، الفاتورة الإلكترونية'),
           tile(Icons.account_tree_rounded, 'الفروع', () => context.push('/branches'), color: AppColors.teal),
           tile(Icons.manage_accounts_rounded, 'المستخدمون والصلاحيات', () => context.push('/users'), color: AppColors.violet),
+          tile(Icons.upload_file_rounded, 'استيراد من Excel', () => context.push('/import'), color: AppColors.success, sub: 'انقل شيتات الخزينة والعملاء والموردين والإنتاجية للتطبيق'),
           tile(Icons.backup_rounded, 'النسخ الاحتياطية', () => context.push('/backups'), color: AppColors.success, sub: 'اعمل نسخة بتاريخها، واسترجع أي نسخة'),
         ],
         if (AppConfig.documentsArchive)

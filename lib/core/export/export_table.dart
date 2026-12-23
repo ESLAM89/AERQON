@@ -64,7 +64,7 @@ String cellText(Object? v) {
 /// RFC 4180 CSV with a UTF-8 BOM so Excel opens Arabic text correctly.
 Uint8List toCsv(ExportTable t) {
   String q(Object? v) {
-    final s = v is num ? '$v' : cellText(v);
+    final s = v is num ? '$v' : safeCellText(cellText(v));
     return RegExp(r'[",\n\r]').hasMatch(s) ? '"${s.replaceAll('"', '""')}"' : s;
   }
 
@@ -122,8 +122,12 @@ xl.CellValue? _xlCell(Object? v) {
   if (v is int) return xl.IntCellValue(v);
   if (v is num) return xl.DoubleCellValue(v.toDouble());
   if (v is DateTime) return xl.DateCellValue(year: v.year, month: v.month, day: v.day);
-  return xl.TextCellValue('$v');
+  return xl.TextCellValue('$v'); // .xlsx text cells are never run as formulas
 }
+
+/// In a CSV file, text that starts like a formula (=, +, -, @) is opened by Excel as a formula. A record
+/// typed as "=HYPERLINK(...)" must stay text, so it gets a leading apostrophe.
+String safeCellText(String s) => s.isNotEmpty && '=+-@\t\r'.contains(s[0]) && double.tryParse(s) == null ? "'$s" : s;
 
 /// One right-to-left sheet with a bold header, the rows and an optional totals row.
 Uint8List toExcel(ExportTable t) {

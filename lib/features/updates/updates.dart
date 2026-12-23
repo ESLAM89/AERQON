@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -44,18 +45,40 @@ class AppRelease {
       notes = '${d['notes'] ?? ''}',
       mandatory = d['mandatory'] == true,
       date = (d['date'] as Timestamp?)?.toDate(),
+      sha256 = '${d['sha256'] ?? ''}'.trim().toLowerCase(),
       urls = {
         for (final e in ((d['urls'] as Map?) ?? const {}).entries)
           '${e.key}': '${e.value}',
       };
   final String id, version, notes;
+  /// Optional SHA-256 of the Windows installer: when set, the downloaded file must match it.
+  final String sha256;
   final int build;
   final bool mandatory;
   final DateTime? date;
   final Map<String, String> urls;
-  String? get urlHere => (urls[currentPlatform] ?? '').trim().isEmpty
-      ? null
-      : urls[currentPlatform]!.trim();
+  String? get urlHere {
+    final u = (urls[currentPlatform] ?? '').trim();
+    return u.isEmpty || !isTrustedDownload(u) ? null : u;
+  }
+}
+
+/// Updates are only opened or downloaded from HTTPS addresses on these hosts, so a bad link in a
+/// release record can never make the app download and run a program from somewhere else.
+const kTrustedDownloadHosts = {
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'firebasestorage.googleapis.com',
+  'storage.googleapis.com',
+  'apps.apple.com',
+  'testflight.apple.com',
+  'play.google.com',
+};
+
+bool isTrustedDownload(String url) {
+  final u = Uri.tryParse(url);
+  return u != null && u.scheme == 'https' && kTrustedDownloadHosts.contains(u.host.toLowerCase());
 }
 
 final packageInfoProvider = FutureProvider<PackageInfo>(
@@ -158,7 +181,8 @@ class _UpdatesPageState extends ConsumerState<UpdatesPage> {
       );
 
   Future<void> _install(AppRelease r) async {
-    final url = r.urlHere!;
+    final url = r.urlHere;
+    if (url == null) return;
     if (kIsWeb || !Platform.isWindows || !url.toLowerCase().contains('.exe')) {
       await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       return;
@@ -170,7 +194,7 @@ class _UpdatesPageState extends ConsumerState<UpdatesPage> {
       if (res.statusCode >= 300) throw 'HTTP ${res.statusCode}';
       final total = res.contentLength ?? 0;
       final file = File(
-        '${(await getTemporaryDirectory()).path}\\AERQON-Setup-${r.version}.exe',
+        '${(await getTemporaryDirectory()).path}\\AERQON-Setup-${r.version.replaceAll(RegExp(r'[^0-9A-Za-z._-]'), '_')}.exe',
       );
       final sink = file.openWrite();
       var got = 0;
@@ -180,6 +204,10 @@ class _UpdatesPageState extends ConsumerState<UpdatesPage> {
         if (total > 0 && mounted) setState(() => _progress = got / total);
       }
       await sink.close();
+      if (r.sha256.isNotEmpty && sha256.convert(await file.readAsBytes()).toString() != r.sha256) {
+        await file.delete();
+        throw 'الملف اللي نزل مش مطابق للنسخة الأصلية (بصمة SHA-256 مختلفة)';
+      }
       await Process.start(file.path, const [], mode: ProcessStartMode.detached);
       exit(0);
     } catch (e) {

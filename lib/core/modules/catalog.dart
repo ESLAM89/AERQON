@@ -91,6 +91,7 @@ const kCategories = <ModuleCategory>[
     AppModule('المستخدمون والصلاحيات', Icons.manage_accounts_rounded, '/users', 'users'),
     AppModule('الفروع', Icons.account_tree_rounded, '/branches', 'branches'),
     AppModule('بيانات الشركة', Icons.domain_rounded, '/company', 'company'),
+    AppModule('استيراد من Excel', Icons.upload_file_rounded, '/import', 'company', keywords: 'اكسيل اكسل شيت نقل بيانات'),
     AppModule('الاشتراك والباقة', Icons.workspace_premium_rounded, '/subscription', 'company'),
   ]),
 ];

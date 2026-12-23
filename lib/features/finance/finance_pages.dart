@@ -575,7 +575,10 @@ class _TreasuryPageState extends ConsumerState<TreasuryPage> {
     return NavyScaffold(
       title: 'الخزينة اليومية',
       scroll: false,
-      actions: [ExportButton(category: 'الخزينة', table: table)],
+      actions: [
+        IconButton(tooltip: 'استيراد من Excel', icon: const Icon(Icons.upload_file_rounded), onPressed: () => context.push('/import/treasury')),
+        ExportButton(category: 'الخزينة', table: table),
+      ],
       bottom: PFilledButton(onPressed: () => showSheet(context, const _TreasurySheet()), child: const Text('+ حركة جديدة')),
       child: ListView(children: [
         Panel(

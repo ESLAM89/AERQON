@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../export/export_service.dart';
 import '../export/export_table.dart';
@@ -55,6 +56,12 @@ class _EntityPageState extends ConsumerState<EntityPage> {
       tab: widget.tab,
       bottom: widget.extra,
       actions: [
+        if (widget.canAdd)
+          IconButton(
+            tooltip: 'استيراد من Excel',
+            icon: const Icon(Icons.upload_file_rounded),
+            onPressed: () => context.push('/import/list-${def.collection}'),
+          ),
         ExportButton(
           category: def.title,
           table: () => entityTable(def, _visible(docs.valueOrNull ?? const []),
