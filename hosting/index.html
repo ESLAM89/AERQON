@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AERQON | جرّب نظام إدارة محطات الخرسانة</title>
+<meta name="description" content="AERQON نظام متكامل لإدارة محطات الخرسانة الجاهزة: الإنتاج، الخزينة، العملاء، الموردين، المخزن، المعدات والموظفين. حمّل نسخة تجريبية لجهازك.">
+<meta property="og:title" content="AERQON | نظام إدارة محطات الخرسانة">
+<meta property="og:description" content="حمّل نسخة تجريبية لجهازك: أندرويد، آيفون، ويندوز.">
+<meta property="og:image" content="icon.jpeg">
+<link rel="icon" href="icon.jpeg">
+<style>
+  :root { --navy:#1E3A5F; --blue:#2F6FED; --bg:#F4F6FA; --card:#fff; --text:#16202E; --muted:#5B6678; --ok:#1F9D55; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif; background:var(--bg); color:var(--text); line-height:1.7; }
+  header { background:var(--navy); color:#fff; padding:36px 20px 64px; text-align:center; }
+  header img { width:76px; height:76px; border-radius:18px; box-shadow:0 6px 20px rgba(0,0,0,.25); }
+  h1 { margin:12px 0 4px; font-size:28px; letter-spacing:1px; }
+  header p { margin:0 auto; max-width:520px; opacity:.9; }
+  main { max-width:560px; margin:-40px auto 0; padding:0 16px 40px; }
+  .card { background:var(--card); border-radius:16px; padding:22px; box-shadow:0 4px 18px rgba(16,32,64,.08); margin-bottom:16px; }
+  .device { font-size:14px; color:var(--muted); margin:0 0 10px; }
+  .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; padding:15px; border-radius:12px;
+         font-size:18px; font-weight:700; text-decoration:none; border:0; cursor:pointer; }
+  .primary { background:var(--blue); color:#fff; }
+  .wa { background:#25D366; color:#fff; margin-top:10px; }
+  .ghost { background:#EEF2F8; color:var(--navy); font-size:15px; padding:12px; margin-top:8px; }
+  .steps { margin:14px 0 0; padding-right:20px; color:var(--muted); font-size:14px; }
+  .steps li { margin-bottom:4px; }
+  .soon { background:#FFF7E6; border:1px solid #F5D38A; color:#7A5300; border-radius:12px; padding:12px; font-size:14px; margin-bottom:10px; }
+  h2 { font-size:18px; margin:0 0 12px; color:var(--navy); }
+  .features { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .f { background:#F7F9FC; border-radius:10px; padding:10px; font-size:14px; }
+  .f b { display:block; color:var(--navy); }
+  footer { text-align:center; color:var(--muted); font-size:13px; padding:10px 0 30px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon.jpeg" alt="AERQON">
+  <h1>AERQON</h1>
+  <p>نظام إدارة محطات الخرسانة الجاهزة من الموبايل أو الكمبيوتر. الإنتاج والخزينة والعملاء والموردين والمخزن في مكان واحد.</p>
+</header>
+
+<main>
+  <section class="card">
+    <p class="device" id="deviceLine">جاري التعرّف على جهازك...</p>
+    <div id="primaryArea"></div>
+    <a class="btn wa" id="waDemo" target="_blank" rel="noopener">💬 اطلب ديمو أو اسأل على واتساب</a>
+    <ol class="steps" id="steps"></ol>
+  </section>
+
+  <section class="card">
+    <h2>أجهزة تانية</h2>
+    <div id="others"></div>
+  </section>
+
+  <section class="card">
+    <h2>إيه اللي هتلاقيه في التجربة</h2>
+    <div class="features">
+      <div class="f"><b>الإنتاج والبونات</b>كل نقلة بعميلها وكميتها وسعرها</div>
+      <div class="f"><b>الخزينة</b>وارد ومنصرف ورصيد لحظي</div>
+      <div class="f"><b>العملاء والموردين</b>مديونيات وتحصيلات وكشوف حساب</div>
+      <div class="f"><b>المخزن</b>توريدات واستهلاك ورصيد الخامات</div>
+      <div class="f"><b>المعدات</b>وقود وصيانة وتشغيل</div>
+      <div class="f"><b>الموظفين</b>حضور ومرتبات وسُلف</div>
+      <div class="f"><b>التقارير</b>تكلفة المتر والأرباح والميزانية</div>
+      <div class="f"><b>استيراد Excel</b>انقل شيتاتك الحالية في دقايق</div>
+    </div>
+  </section>
+
+  <footer>© AERQON</footer>
+</main>
+
+<script>
+  // ====== عدّل هنا بس ======
+  const CONFIG = {
+    // رقم الواتساب بالصيغة الدولية من غير + ولا مسافات. مثال: 201001234567
+    whatsapp: '20XXXXXXXXXX',
+    android: 'https://github.com/ESLAM89/AERQON/releases/latest/download/AERQON.apk',
+    windows: 'https://github.com/ESLAM89/AERQON/releases/latest/download/AERQON-Setup.exe',
+    // سيبه فاضي لحد ما النسخة تبقى على TestFlight أو App Store
+    ios: '',
+  };
+  // ==========================
+
+  const ua = navigator.userAgent || '';
+  const isIPadOS = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  const device = /android/i.test(ua) ? 'android'
+    : (/iphone|ipad|ipod/i.test(ua) || isIPadOS) ? 'ios'
+    : /windows/i.test(ua) ? 'windows'
+    : /macintosh|mac os x/i.test(ua) ? 'mac'
+    : 'other';
+
+  const names = { android: 'أندرويد', ios: 'آيفون / آيباد', windows: 'ويندوز', mac: 'ماك', other: 'جهاز غير معروف' };
+  const waLink = (text) => 'https://wa.me/' + CONFIG.whatsapp + '?text=' + encodeURIComponent(text);
+
+  const steps = {
+    android: [
+      'دوس "تحميل نسخة أندرويد" واستنى الملف يخلص.',
+      'افتح الملف من الإشعارات. لو طلب إذن "تثبيت من مصادر غير معروفة" وافق عليه.',
+      'افتح AERQON واعمل حساب، وابدأ التجربة.',
+    ],
+    windows: [
+      'دوس "تحميل نسخة ويندوز" وافتح الملف بعد ما يخلص.',
+      'لو ظهرت رسالة Windows protected your PC: دوس More info وبعدين Run anyway.',
+      'كمّل التثبيت وافتح AERQON من سطح المكتب.',
+    ],
+  };
+
+  function button(platform, primary) {
+    const url = CONFIG[platform];
+    const label = { android: '📱 تحميل نسخة أندرويد', windows: '💻 تحميل نسخة ويندوز', ios: '🍎 تحميل نسخة آيفون' }[platform];
+    if (!url) {
+      return '<a class="btn ' + (primary ? 'primary' : 'ghost') + '" target="_blank" rel="noopener" href="' +
+        waLink('عايز أجرب AERQON على ' + names[platform]) + '">' + label + ' (اطلبها على واتساب)</a>';
+    }
+    return '<a class="btn ' + (primary ? 'primary' : 'ghost') + '" href="' + url + '">' + label + '</a>';
+  }
+
+  const area = document.getElementById('primaryArea');
+  document.getElementById('deviceLine').textContent = 'جهازك: ' + names[device];
+  document.getElementById('waDemo').href = waLink('أهلاً، عايز أعرف تفاصيل عن AERQON وأجرّبه على ' + names[device]);
+
+  if (device === 'ios' && !CONFIG.ios) {
+    area.innerHTML = '<div class="soon">نسخة الآيفون هتنزل على App Store قريب. ابعتلنا على واتساب ونحجزلك أول نسخة، أو نعملك ديمو مباشر.</div>';
+  } else if (device === 'mac') {
+    area.innerHTML = '<div class="soon">نسخة الماك مش متاحة لسه. تقدر تجرب على ويندوز أو الموبايل، أو تطلب ديمو مباشر.</div>' + button('windows', true);
+  } else if (device === 'android' || device === 'windows' || device === 'ios') {
+    area.innerHTML = button(device, true);
+  } else {
+    area.innerHTML = button('android', true) + button('windows', false);
+  }
+
+  (steps[device] || []).forEach((s) => {
+    const li = document.createElement('li');
+    li.textContent = s;
+    document.getElementById('steps').appendChild(li);
+  });
+
+  document.getElementById('others').innerHTML = ['android', 'ios', 'windows']
+    .filter((p) => p !== device).map((p) => button(p, false)).join('');
+</script>
+</body>
+</html>
