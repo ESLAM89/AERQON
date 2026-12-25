@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:archive/archive.dart';
 import 'package:excel/excel.dart' as xl;
 
 import '../export/export_table.dart' show parseCsv;
@@ -11,7 +12,14 @@ Map<String, List<List<String>>> readSheets(String fileName, List<int> bytes) {
   if (ext == 'csv' || ext == 'txt') {
     return {'الملف': parseCsv(utf8.decode(bytes, allowMalformed: true))};
   }
-  final book = xl.Excel.decodeBytes(bytes);
+  xl.Excel book;
+  try {
+    book = xl.Excel.decodeBytes(bytes);
+  } catch (_) {
+    // Files saved by some Excel versions / Google Sheets / accounting programs list built-in number
+    // formats (id < 164) as custom ones, which the reader refuses. Drop those entries and retry.
+    book = xl.Excel.decodeBytes(fixBuiltInNumFormats(bytes));
+  }
   String two(int n) => n.toString().padLeft(2, '0');
   String ymd(int y, int m, int d) => '$y-${two(m)}-${two(d)}';
   String text(xl.Data? c) {
@@ -37,6 +45,28 @@ Map<String, List<List<String>>> readSheets(String fileName, List<int> bytes) {
     if (rows.isNotEmpty) out[e.key] = rows;
   }
   return out;
+}
+
+/// The workbook with custom number formats whose id is in the built-in range (< 164) removed from
+/// xl/styles.xml. Cells keep their values; only that display format falls back to the built-in one.
+List<int> fixBuiltInNumFormats(List<int> bytes) {
+  final zip = ZipDecoder().decodeBytes(bytes);
+  final out = Archive();
+  for (final f in zip.files) {
+    if (f.isFile && f.name == 'xl/styles.xml') {
+      var xml = utf8.decode(f.content as List<int>, allowMalformed: true);
+      xml = xml.replaceAllMapped(RegExp(r'<numFmt\b[^>]*?numFmtId="(\d+)"[^>]*?(/>|>.*?</numFmt>)', dotAll: true),
+          (m) => int.parse(m[1]!) < 164 ? '' : m[0]!);
+      final left = RegExp(r'<numFmt\b').allMatches(xml).length;
+      xml = xml.replaceAllMapped(RegExp(r'(<numFmts\b[^>]*?count=")\d+(")'), (m) => '${m[1]}$left${m[2]}');
+      if (left == 0) xml = xml.replaceAll(RegExp(r'<numFmts\b[^>]*?(/>|>\s*</numFmts>)'), '');
+      final data = utf8.encode(xml);
+      out.addFile(ArchiveFile(f.name, data.length, data));
+    } else if (f.isFile) {
+      out.addFile(ArchiveFile(f.name, f.size, f.content));
+    }
+  }
+  return ZipEncoder().encode(out)!;
 }
 
 String _trimDouble(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();

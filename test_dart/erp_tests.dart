@@ -4,6 +4,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:archive/archive.dart';
+import 'package:excel/excel.dart' as xl;
+
 import 'package:aerqon/core/export/branded_pdf.dart';
 import 'package:aerqon/core/export/export_table.dart';
 import 'package:aerqon/features/lab/domain/cube.dart';
@@ -367,6 +370,31 @@ Future<void> main() async {
     final sheets = sheet.readSheets('t.xlsx', xlsx);
     final rows = sheets.values.first;
     check('import: reads back an .xlsx made by the app (headers and numbers)', rows.any((r) => r.contains('البيان')) && rows.any((r) => r.contains('1500')));
+    {
+      // a workbook whose styles.xml declares built-in format 44 as custom (as some Excel / Sheets files do)
+      final z = ZipDecoder().decodeBytes(xlsx);
+      final fixed = Archive();
+      for (final f in z.files) {
+        if (f.name == 'xl/styles.xml') {
+          var x = utf8.decode(f.content as List<int>);
+          const fmt = '<numFmts count="1"><numFmt numFmtId="44" formatCode="0.00"/></numFmts>';
+          x = x.contains('<numFmts') ? x.replaceFirst(RegExp(r'<numFmts\b[^>]*>'), '<numFmts count="9"><numFmt numFmtId="44" formatCode="0.00"/>') : x.replaceFirstMapped(RegExp(r'<styleSheet\b[^>]*>'), (m) => '${m[0]}$fmt');
+          final d = utf8.encode(x);
+          fixed.addFile(ArchiveFile(f.name, d.length, d));
+        } else {
+          fixed.addFile(ArchiveFile(f.name, f.size, f.content));
+        }
+      }
+      final bad = ZipEncoder().encode(fixed)!;
+      var failsRaw = false;
+      try {
+        xl.Excel.decodeBytes(bad);
+      } catch (_) {
+        failsRaw = true;
+      }
+      final got = sheet.readSheets('bad.xlsx', bad).values.first;
+      check('import: workbook with built-in number format declared as custom (id 44) still opens', failsRaw && got.any((r) => r.contains('1500')));
+    }
     final csv = sheet.readSheets('t.csv', utf8.encode('\uFEFFالتاريخ,المبلغ\n2026-09-01,"1,200"\n'));
     check('export: CSV text that looks like a formula stays text, numbers untouched',
         safeCellText('=HYPERLINK("x")') == "'=HYPERLINK(\"x\")" && safeCellText('@SUM(A1)').startsWith("'") && safeCellText('-500') == '-500' && safeCellText('سولار') == 'سولار');
