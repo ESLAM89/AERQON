@@ -28,7 +28,7 @@ export async function mediaByIds(db: Firestore, ids: (string | null | undefined)
   return new Map(docs.flatMap((d) => { const row = rowOf<MediaDoc>(d); return row ? [[row.id, row] as const] : []; }));
 }
 
-const defaults: SettingsDoc = {
+export const defaults: SettingsDoc = {
   default_locale: "en", enabled_locales: ["en", "ar"],
   primary_color: "#10243D", secondary_color: "#2563EB", accent_color: "#38BDF8",
   logo_id: null, favicon_id: null, og_image_id: null, profile_image_id: null, cv_en_id: null, cv_ar_id: null,

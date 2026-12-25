@@ -2,10 +2,12 @@ import "server-only";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import type { Locale } from "@/i18n/config";
+import { builtIn, builtInSettings } from "@/lib/built-in";
+import { isConfigured } from "@/lib/env";
 import { CONTENT_TAG, fileUrl, firestore } from "@/lib/firebase";
-import { mediaByIds, ordered, readSettings, rowOf, type Row } from "@/lib/store";
+import { defaults, mediaByIds, ordered, readSettings, rowOf, type Row } from "@/lib/store";
 import { parseSiteText, platforms, type Availability, type SiteText } from "@/lib/validations/settings";
-import type { CategoryDoc, MediaDoc, ProjectDoc } from "@/types/content";
+import type { MediaDoc, ProjectDoc } from "@/types/content";
 
 export type Image = { url: string; width: number | null; height: number | null; mime: string };
 export const toImage = (m: MediaDoc | null | undefined): Image | null =>
@@ -19,6 +21,17 @@ export const toImage = (m: MediaDoc | null | undefined): Image | null =>
 function published<A extends unknown[], T>(name: string, read: (...args: A) => Promise<T>) {
   return cache(unstable_cache(read, [name], { tags: [CONTENT_TAG], revalidate: 3600 }));
 }
+
+// Where the readers get their documents: Firestore, or the built-in content until a project is connected.
+type Ids = (string | null | undefined)[];
+const settingsDoc = async () => (isConfigured ? readSettings(firestore()) : { ...defaults, ...builtInSettings });
+const mediaOf = async (ids: Ids): Promise<Media> => (isConfigured ? mediaByIds(firestore(), ids) : new Map());
+const list = async <K extends keyof typeof builtIn>(name: K) => (isConfigured ? ordered(firestore(), name) : builtIn[name]);
+const publishedProjects = async (): Promise<Row<ProjectDoc>[]> => {
+  if (!isConfigured) return builtIn.projects;
+  const { docs } = await firestore().collection("projects").where("publication", "==", "published").get();
+  return docs.map((d) => rowOf<ProjectDoc>(d)!).sort((a, b) => a.sort_order - b.sort_order);
+};
 
 // --------------------------------------------------------------- settings
 export type SiteSettings = {
@@ -40,9 +53,8 @@ export type SiteSettings = {
 };
 
 export const getSettings = published("settings", async (): Promise<SiteSettings> => {
-  const db = firestore();
-  const s = await readSettings(db);
-  const media = await mediaByIds(db, [s.logo_id, s.favicon_id, s.og_image_id, s.profile_image_id, s.cv_en_id, s.cv_ar_id]);
+  const s = await settingsDoc();
+  const media = await mediaOf([s.logo_id, s.favicon_id, s.og_image_id, s.profile_image_id, s.cv_en_id, s.cv_ar_id]);
   const file = (id: string | null) => media.get(id ?? "");
   const cv = (id: string | null) => { const m = file(id); return m ? fileUrl(m.path) : null; };
   return {
@@ -65,7 +77,7 @@ export const getSettings = published("settings", async (): Promise<SiteSettings>
 });
 
 export const getSocialLinks = published("social", async () => {
-  const { links } = await readSettings(firestore());
+  const { links } = await settingsDoc();
   return platforms.flatMap((platform) => {
     const link = links[platform];
     return link?.url && link.is_visible ? [{ platform, url: link.url }] : [];
@@ -99,10 +111,8 @@ export type ProjectCard = {
 };
 
 export const getProjects = published("projects", async (locale: Locale): Promise<ProjectCard[]> => {
-  const db = firestore();
-  const [all, categories] = await Promise.all([db.collection("projects").where("publication", "==", "published").get(), ordered(db, "categories")]);
-  const projects = all.docs.map((d) => rowOf<ProjectDoc>(d)!).sort((a, b) => a.sort_order - b.sort_order);
-  const media = await mediaByIds(db, projects.map((p) => p.images.find((i) => i.is_cover)?.media_id));
+  const [projects, categories] = await Promise.all([publishedProjects(), list("categories")]);
+  const media = await mediaOf(projects.map((p) => p.images.find((i) => i.is_cover)?.media_id));
   return projects.flatMap((p) => {
     const t = p.translations[locale];
     if (!t.title) return [];
@@ -128,13 +138,8 @@ export const getProjects = published("projects", async (locale: Locale): Promise
 export async function toProjectDetail(p: Row<ProjectDoc>, locale: Locale) {
   const t = p.translations[locale];
   if (!t.title) return null;
-  const db = firestore();
-  const [media, found] = await Promise.all([
-    mediaByIds(db, p.images.map((i) => i.media_id)),
-    p.category_id ? db.collection("categories").doc(p.category_id).get() : null,
-  ]);
-  const stored = found && rowOf<CategoryDoc>(found);
-  const category = stored?.is_active ? stored : null;
+  const [media, categories] = await Promise.all([mediaOf(p.images.map((i) => i.media_id)), list("categories")]);
+  const category = categories.find((c) => c.id === p.category_id && c.is_active);
   return {
     id: p.id,
     slug: p.slug,
@@ -164,14 +169,13 @@ export async function toProjectDetail(p: Row<ProjectDoc>, locale: Locale) {
 export type ProjectDetail = NonNullable<Awaited<ReturnType<typeof toProjectDetail>>>;
 
 export const getProject = published("project", async (slug: string, locale: Locale) => {
-  const { docs } = await firestore().collection("projects").where("slug", "==", slug).limit(1).get();
-  const project = docs[0] && rowOf<ProjectDoc>(docs[0]);
-  return project?.publication === "published" ? toProjectDetail(project, locale) : null;
+  const project = (await publishedProjects()).find((p) => p.slug === slug);
+  return project ? toProjectDetail(project, locale) : null;
 });
 
 // ------------------------------------------- services, skills, testimonials
 export const getServices = published("services", async (locale: Locale) =>
-  (await ordered(firestore(), "services")).filter((s) => s.is_active).map((s) => {
+  (await list("services")).filter((s) => s.is_active).map((s) => {
     const t = s.translations[locale];
     return { id: s.id, slug: s.slug, icon: s.icon, title: t.title, description: t.description, features: t.features, clients: t.target_clients, cta: t.cta_label };
   }),
@@ -179,9 +183,8 @@ export const getServices = published("services", async (locale: Locale) =>
 export type Service = Awaited<ReturnType<typeof getServices>>[number];
 
 export const getSkills = published("skills", async (locale: Locale) => {
-  const db = firestore();
-  const skills = (await ordered(db, "skills")).filter((s) => s.is_visible);
-  const media = await mediaByIds(db, skills.map((s) => s.logo_id));
+  const skills = (await list("skills")).filter((s) => s.is_visible);
+  const media = await mediaOf(skills.map((s) => s.logo_id));
   return skills.map((s) => ({
     id: s.id,
     name: (locale === "ar" && s.name_ar) || s.name,
@@ -193,9 +196,8 @@ export const getSkills = published("skills", async (locale: Locale) => {
 export type Skill = Awaited<ReturnType<typeof getSkills>>[number];
 
 export const getTestimonials = published("testimonials", async (locale: Locale) => {
-  const db = firestore();
-  const visible = (await ordered(db, "testimonials")).filter((t) => t.is_visible);
-  const media = await mediaByIds(db, visible.map((t) => t.image_id));
+  const visible = (await list("testimonials")).filter((t) => t.is_visible);
+  const media = await mediaOf(visible.map((t) => t.image_id));
   return visible
     .sort((a, b) => Number(b.is_featured) - Number(a.is_featured))
     .map((r) => {

@@ -42,23 +42,14 @@ async function fill(name, docs) {
 const settings = db.collection("site").doc("settings");
 if ((await settings.get()).exists) console.log("settings: kept as they are");
 else {
-  await settings.create({ content: seed.siteText, updated_at: now });
+  await settings.create({ ...seed.settingsDoc, updated_at: now });
   console.log("settings: added");
 }
 
-await fill("categories", seed.categories.map((c) => ({ ...c, is_active: true })));
+await fill("categories", seed.categories.map(seed.categoryDoc));
 const categoryIds = Object.fromEntries((await db.collection("categories").get()).docs.map((d) => [d.get("slug"), d.id]));
-const text = ({ title, short_description, body }) => ({
-  title, short_description, content: [{ type: "paragraph", text: body }], problem: "", solution: "", features: [],
-  responsibilities: [], process: [], challenges: [], duration: "", seo_title: "", seo_description: "",
-});
-await fill("projects", seed.projects.map(({ category, translations, ...p }) => ({
-  ...p, category_id: categoryIds[category] ?? "", publication: "draft", published_at: null, is_featured: false, client_name: "",
-  live_url: "", google_play_url: "", app_store_url: "", github_url: "", images: [],
-  translations: { en: text(translations.en), ar: text(translations.ar) },
-})));
-const service = (t) => ({ ...t, cta_label: "" });
-await fill("services", seed.services.map((s) => ({ ...s, is_active: true, translations: { en: service(s.translations.en), ar: service(s.translations.ar) } })));
-await fill("skills", seed.skills.map((s) => ({ ...s, logo_id: null, is_visible: true })));
+await fill("projects", seed.projects.map((p) => seed.projectDoc(p, categoryIds[p.category] ?? "")));
+await fill("services", seed.services.map(seed.serviceDoc));
+await fill("skills", seed.skills.map(seed.skillDoc));
 
 console.log("Done. Next: npm run create-admin");

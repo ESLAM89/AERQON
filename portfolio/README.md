@@ -4,6 +4,12 @@ A public portfolio in English (`/en`) and Arabic (`/ar`, right to left), and a p
 
 This folder is self-contained. The Flutter project in the repository root does not depend on it, or it on that.
 
+## Without a database
+
+The site works on its own. Until a Firebase project is connected it shows the content of `scripts/seed-data.mjs`, projects included, and needs no environment variables. To change the text, projects or contact details, edit that file and redeploy. The contact form and the dashboard stay closed, because they need somewhere to save.
+
+To publish it this way, follow only [step 3](#3-vercel) below and skip the variables. Connecting Firebase later switches the site to the dashboard's content, where projects start as drafts until you publish them.
+
 ## Run it on your computer
 
 You need Node.js 22.18 or newer, and Java for the local Firebase emulators (the current Firebase tools ask for version 25). Nothing here touches a real Firebase project.
@@ -56,10 +62,10 @@ npm run create-admin   # creates your sign-in
 
 | Variable | Needed | Purpose |
 | --- | --- | --- |
-| `FIREBASE_SERVICE_ACCOUNT` | yes | **Secret.** The whole content of the private key file |
-| `FIREBASE_API_KEY` | yes | Web API key, used to check the sign-in password |
-| `FIREBASE_STORAGE_BUCKET` | yes | For example `my-portfolio.firebasestorage.app` |
-| `NEXT_PUBLIC_SITE_URL` | yes | Public address, no trailing slash |
+| `FIREBASE_SERVICE_ACCOUNT` | for the dashboard | **Secret.** The whole content of the private key file |
+| `FIREBASE_API_KEY` | for the dashboard | Web API key, used to check the sign-in password |
+| `FIREBASE_STORAGE_BUCKET` | for the dashboard | For example `my-portfolio.firebasestorage.app` |
+| `NEXT_PUBLIC_SITE_URL` | with your own domain | Public address, no trailing slash. Vercel's own address is found automatically |
 | `RESEND_API_KEY`, `INQUIRY_EMAIL_FROM`, `INQUIRY_EMAIL_TO` | no | E-mail for each new inquiry, through [Resend](https://resend.com) |
 | `INQUIRY_WEBHOOK_URL` | no | Sends each inquiry as JSON to Zapier, Make, n8n or similar |
 

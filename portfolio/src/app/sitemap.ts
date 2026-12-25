@@ -1,11 +1,10 @@
 import type { MetadataRoute } from "next";
 import { getProjects, getSettings } from "@/lib/content";
-import { isConfigured, siteUrl } from "@/lib/env";
+import { siteUrl } from "@/lib/env";
 
 export const revalidate = 0; // The data behind it is cached and tagged.
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  if (!isConfigured) return [];
   const settings = await getSettings();
   const projects = await getProjects(settings.defaultLocale);
   const entry = (path: string, lastModified?: string) =>

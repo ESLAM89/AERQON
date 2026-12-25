@@ -1,5 +1,12 @@
-// Editable starting content, loaded once by `npm run setup` into an empty project.
-// Projects are DRAFTS. No clients, figures, testimonials or store links are invented.
+// The site's starting content. Without Firebase the site shows it directly (src/lib/built-in.ts), projects included.
+// `npm run setup` loads it once into an empty Firebase project, where projects start as DRAFTS. No clients, figures, testimonials or store links are invented.
+
+/** Shown on the public site. Leave a value empty to hide it. WhatsApp: digits only, with the country code. */
+export const contact = {
+  email: "",
+  whatsapp: "",
+  linkedin: "https://www.linkedin.com/in/eslam-hessen-67b553180/",
+};
 
 export const siteText = {
   en: {
@@ -360,3 +367,24 @@ export const skills = [
   { name: "Responsive interfaces", name_ar: "واجهات متجاوبة", icon: "smartphone", category: "design" },
   { name: "Arabic and RTL interfaces", name_ar: "واجهات عربية RTL", icon: "languages", category: "design" },
 ];
+
+// ---- The same content in the shape of the database documents (src/types/content.ts).
+const projectText = ({ title, short_description, body }) => ({
+  title, short_description, content: [{ type: "paragraph", text: body }], problem: "", solution: "", features: [],
+  responsibilities: [], process: [], challenges: [], duration: "", seo_title: "", seo_description: "",
+});
+export const projectDoc = ({ slug, status, technologies, translations }, category_id) => ({
+  slug, status, technologies, category_id, publication: "draft", published_at: null, is_featured: false, client_name: "",
+  live_url: "", google_play_url: "", app_store_url: "", github_url: "", images: [],
+  translations: { en: projectText(translations.en), ar: projectText(translations.ar) },
+});
+export const categoryDoc = (c) => ({ ...c, is_active: true });
+export const serviceDoc = (s) => ({
+  ...s, is_active: true,
+  translations: { en: { ...s.translations.en, cta_label: "" }, ar: { ...s.translations.ar, cta_label: "" } },
+});
+export const skillDoc = (s) => ({ ...s, logo_id: null, is_visible: true });
+export const settingsDoc = {
+  content: siteText, contact_email: contact.email, whatsapp_number: contact.whatsapp,
+  links: contact.linkedin ? { linkedin: { url: contact.linkedin, is_visible: true } } : {},
+};

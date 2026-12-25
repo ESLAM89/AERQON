@@ -92,6 +92,7 @@ export const en = {
     text: "A few details are enough to start. Your message is only used to answer you.",
     direct: "Prefer to talk directly?",
     closed: "The contact form is closed at the moment.",
+    directText: "Send me a message and describe what you need. I will reply with questions, not a sales pitch.",
     name: "Your name",
     company: "Company name",
     email: "Email",
@@ -128,6 +129,5 @@ export const en = {
   notFound: { title: "This page does not exist", text: "The address may have changed, or the project is no longer public.", home: "Go to the home page" },
   failure: { title: "The page could not be loaded", text: "Something went wrong on our side. Try again in a moment.", retry: "Try again" },
   maintenance: "Under maintenance",
-  setup: "Firebase is not configured. Copy .env.example to .env.local, fill it in and restart.",
 };
 export type Dictionary = typeof en;

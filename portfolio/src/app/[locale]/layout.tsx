@@ -5,7 +5,7 @@ import { Footer } from "@/components/public/footer";
 import { Header } from "@/components/public/header";
 import { dir } from "@/i18n/config";
 import { getSettings, getSocialLinks } from "@/lib/content";
-import { isConfigured, siteUrl } from "@/lib/env";
+import { siteUrl } from "@/lib/env";
 import { fontVariables } from "@/lib/fonts";
 import { resolveLocale } from "@/lib/locale";
 import "../globals.css";
@@ -14,7 +14,6 @@ import "../globals.css";
 export const generateStaticParams = () => [];
 
 export async function generateMetadata(): Promise<Metadata> {
-  if (!isConfigured) return { title: "ESLAM HESSEN" };
   const settings = await getSettings();
   return {
     metadataBase: new URL(siteUrl),
@@ -24,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export async function generateViewport(): Promise<Viewport> {
-  return { themeColor: isConfigured ? (await getSettings()).colors.primary : "#10243D" };
+  return { themeColor: (await getSettings()).colors.primary };
 }
 
 export default async function SiteLayout({ children, params }: LayoutProps<"/[locale]">) {
@@ -34,7 +33,6 @@ export default async function SiteLayout({ children, params }: LayoutProps<"/[lo
       <body className="flex min-h-dvh flex-col">{body}</body>
     </html>
   );
-  if (!isConfigured) return shell(<main className="shell m-auto max-w-xl py-24 text-center type-lead">{t.setup}</main>);
 
   const [settings, social] = await Promise.all([getSettings(), getSocialLinks()]);
   if (!settings.enabledLocales.includes(locale)) redirect(`/${settings.defaultLocale}`);
